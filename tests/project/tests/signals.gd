@@ -46,6 +46,13 @@ func _initialize() -> void:
 	check(wired.get("seen") == 1, "a connection saved in a scene works")
 	wired.free()
 
+	var presser := add("res://scripts/presser.mojo", root)
+	var button := Button.new()
+	presser.add_child(button)
+	button.pressed.connect(Callable(presser, "_on_button_pressed"))
+	button.pressed.emit()
+	check(presser.get("presses") == 1, "a method with the name that Godot suggests is called")
+
 	print("EXPECT_ERROR res://scripts/listener.mojo has no method on_nothing, so visibility_changed can't be connected to it")
 	listener.call("wrong", 0, speaker)
 	print("EXPECT_ERROR takes_text in res://scripts/listener.mojo takes (String), but scored sends (int), so they can't be connected")

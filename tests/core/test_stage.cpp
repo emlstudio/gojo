@@ -318,3 +318,16 @@ TEST_CASE("descriptions get the indents of the code around them") {
     CHECK(even_indents(data) == data);
     CHECK(even_indents("") == "");
 }
+
+TEST_CASE("methods with the names that Godot suggests for signals can be called, others with _ can't") {
+    std::vector<Diagnostic> warnings;
+    auto found = methods_of("    def _on_button_pressed(mut self):\n        pass\n\n    def _helper(mut self):\n        pass\n\n    def __str__(self):\n        pass\n\n"
+                            "    def _on_bad(mut self) raises:\n        pass\n", warnings);
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].name == "_on_button_pressed");
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].message == "_on_bad can't be called by a signal, because it raises");
+    Stage stage = make_stage({ { "a.mojo", "struct A(Script):\n    var node: Node\n\n    def _on_hit(mut self):\n        pass\n\n    def hit(mut self):\n        pass\n" } }, ClassList("\n\n\nstruct Node(NodeMethods):\n"));
+    CHECK(stage.files["game/nodes.mojo"].find("def hit(") != std::string::npos);
+    CHECK(stage.files["game/nodes.mojo"].find("_on_hit") == std::string::npos);  // it isn't for other scripts
+}

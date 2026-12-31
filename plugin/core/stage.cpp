@@ -57,6 +57,9 @@ static bool can_pass(const std::string &type, const Api &script, const std::set<
     return OWN.count(inside) || ((VALUES.count(inside) || classes.count(inside)) && !script.types.count(inside));
 }
 
+// Other names that start with _ are private. Godot suggests these for methods that signals call.
+static bool for_signal(const std::string &name) { return name.rfind("_on_", 0) == 0; }
+
 std::vector<ScriptMethod> script_methods(const std::string &text, const std::string &script, const std::set<std::string> &classes,
         std::vector<Diagnostic> &warnings) {
     Api api;
@@ -71,7 +74,7 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
     }
     std::set<std::string> seen;
     for (const Member &m : api.types[script].members) {
-        if (m.kind != Member::Method || m.is_static || m.name[0] == '_') {
+        if (m.kind != Member::Method || m.is_static || (m.name[0] == '_' && !for_signal(m.name))) {
             continue;
         }
         ScriptMethod method{ m.name, {}, {}, m.type == "None" ? "" : m.type, m.line };
@@ -120,7 +123,7 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
                 }
             }
         } else if (!problem.empty()) {
-            if (m.name.rfind("on_", 0) == 0) {
+            if (m.name.rfind("on_", 0) == 0 || for_signal(m.name)) {
                 warnings.push_back({ "", m.line, 1, m.name + " can't be called by a signal, because " + problem, true });
             }
             continue;
@@ -198,7 +201,7 @@ static std::string nodes_file(const std::vector<Entry> &scripts, const Handles &
                "    @staticmethod\n    def from_id(id: UInt64) -> Self:\n        return Self(borrowed=id)\n\n"
                "    @staticmethod\n    def class_name() -> String:\n        return \"" + script.base + "\"\n";
         for (const ScriptMethod &m : script.methods) {
-            if (INHERITED.count(m.name) || classes.has_method(script.base, m.name)) {
+            if (INHERITED.count(m.name) || for_signal(m.name) || classes.has_method(script.base, m.name)) {
                 continue;
             }
             std::string arguments, call = "call_script(self.id, \"" + m.name + "\"";

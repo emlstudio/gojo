@@ -72,8 +72,9 @@ struct Ball(Script):
 ```
 
 (`__init__` is left out here.) `connect` joins a signal of any object to a method of the script that
-is running. Godot's Signals tab can connect to a script's methods too. A connection that doesn't fit
-its method logs an error.
+is running. Godot's Signals tab can connect to a script's methods too, and adds the method if it isn't
+there. Methods that start with `_` are private to the script, except those that start with `_on_`, the
+names that Godot suggests. A connection that doesn't fit its method logs an error.
 
 ## Scripts using each other
 

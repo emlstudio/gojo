@@ -3,7 +3,8 @@
 from std.memory import Layout, Pointer, alloc, dealloc
 from std.reflection import reflect
 
-from .host import API_HASH, Address
+from .generated.api_hash import API_HASH
+from .host import Address, Text
 from .script import Script
 from .values import Vector2
 
@@ -12,14 +13,6 @@ comptime TYPE_INT: Int32 = 2
 comptime TYPE_FLOAT: Int32 = 3
 comptime TYPE_STRING: Int32 = 4
 comptime TYPE_VECTOR2: Int32 = 5
-
-
-struct Value(ImplicitlyCopyable, Movable):
-    """GojoValue in gojo_abi.h."""
-
-    var type: Int32
-    var length: Int32
-    var bits: UInt64
 
 
 def value_type[F: AnyType]() -> Int32:
@@ -74,7 +67,7 @@ def process[T: Script](instance: Address, delta: Float64):
 
 def get[T: Script](instance: Address, field: Int32, out_value: Address) -> UInt8:
     ref script = at[T](instance)[]
-    ref out = at[Value](out_value)[]
+    ref out = at[Text](out_value)[]
     comptime for i in range(reflect[T].field_count()):
         comptime type = value_type[reflect[T].field_types()[i]]()
         comptime if type != 0:
@@ -97,7 +90,7 @@ def get[T: Script](instance: Address, field: Int32, out_value: Address) -> UInt8
 
 def set[T: Script](instance: Address, field: Int32, in_value: Address) -> UInt8:
     ref script = at[T](instance)[]
-    var value = at[Value](in_value)[]
+    var value = at[Text](in_value)[]
     comptime for i in range(reflect[T].field_count()):
         comptime type = value_type[reflect[T].field_types()[i]]()
         comptime if type != 0:
@@ -108,11 +101,7 @@ def set[T: Script](instance: Address, field: Int32, in_value: Address) -> UInt8:
                 comptime if type == TYPE_BOOL:
                     field_at[F=Bool](f)[] = value.bits != 0
                 elif type == TYPE_STRING:
-                    var text = String()
-                    if value.length > 0:
-                        var bytes = Pointer[UInt8, MutAnyOrigin](unsafe_from_address=Int(value.bits))
-                        text = String(StringSpan(unsafe_from_utf8=Span(unsafe_ptr=bytes, length=Int(value.length))))
-                    field_at[F=String](f)[] = text^
+                    field_at[F=String](f)[] = value.copied()
                 else:
                     field_at[F=UInt64](f)[] = value.bits
                 return 1

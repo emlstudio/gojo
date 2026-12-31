@@ -6,7 +6,6 @@
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/error_macros.hpp>
-#include <godot_cpp/godot.hpp>
 
 using namespace godot;
 
@@ -106,30 +105,4 @@ void ScriptHost::poll() {
     }
 }
 
-struct Method {
-    const char *class_name, *name;
-    int64_t hash;
-};
-
-static const Method METHODS[] = {
-    { "Node2D", "set_position", 743155724 },
-    { "Node2D", "get_position", 3341600327 },
-    { "Node", "queue_free", 3218959716 },
-};
-
 }  // namespace gojo
-
-void gojo_host_call(int32_t method, uint64_t object_id, const void *const *args, void *ret) {
-    const gojo::Method &m = gojo::METHODS[method];
-    GDExtensionObjectPtr object = gdextension_interface::object_get_instance_from_id(object_id);
-    if (!object) {
-        ERR_PRINT(vformat("%s.%s called on a freed object", m.class_name, m.name));
-        return;
-    }
-    static GDExtensionMethodBindPtr binds[std::size(gojo::METHODS)];
-    if (!binds[method]) {
-        StringName class_name(m.class_name), name(m.name);
-        binds[method] = gdextension_interface::classdb_get_method_bind(class_name._native_ptr(), name._native_ptr(), m.hash);
-    }
-    gdextension_interface::object_method_bind_ptrcall(binds[method], object, args, ret);
-}

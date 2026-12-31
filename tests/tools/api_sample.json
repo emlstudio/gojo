@@ -1,0 +1,577 @@
+{
+ "header": {
+  "version_major": 4,
+  "version_minor": 7,
+  "version_patch": 2,
+  "version_status": "stable",
+  "version_build": "official",
+  "version_full_name": "Godot Engine v4.7.2.stable.official",
+  "precision": "single"
+ },
+ "global_enums": [
+  {
+   "name": "Side",
+   "is_bitfield": false,
+   "values": [
+    {
+     "name": "SIDE_LEFT",
+     "value": 0
+    },
+    {
+     "name": "SIDE_TOP",
+     "value": 1
+    },
+    {
+     "name": "SIDE_RIGHT",
+     "value": 2
+    },
+    {
+     "name": "SIDE_BOTTOM",
+     "value": 3
+    }
+   ]
+  },
+  {
+   "name": "Variant.Type",
+   "is_bitfield": false,
+   "values": [
+    {
+     "name": "TYPE_NIL",
+     "value": 0
+    },
+    {
+     "name": "TYPE_BOOL",
+     "value": 1
+    },
+    {
+     "name": "TYPE_INT",
+     "value": 2
+    },
+    {
+     "name": "TYPE_FLOAT",
+     "value": 3
+    },
+    {
+     "name": "TYPE_STRING",
+     "value": 4
+    },
+    {
+     "name": "TYPE_VECTOR2",
+     "value": 5
+    },
+    {
+     "name": "TYPE_VECTOR2I",
+     "value": 6
+    },
+    {
+     "name": "TYPE_RECT2",
+     "value": 7
+    },
+    {
+     "name": "TYPE_RECT2I",
+     "value": 8
+    },
+    {
+     "name": "TYPE_VECTOR3",
+     "value": 9
+    },
+    {
+     "name": "TYPE_VECTOR3I",
+     "value": 10
+    },
+    {
+     "name": "TYPE_TRANSFORM2D",
+     "value": 11
+    },
+    {
+     "name": "TYPE_VECTOR4",
+     "value": 12
+    },
+    {
+     "name": "TYPE_VECTOR4I",
+     "value": 13
+    },
+    {
+     "name": "TYPE_PLANE",
+     "value": 14
+    },
+    {
+     "name": "TYPE_QUATERNION",
+     "value": 15
+    },
+    {
+     "name": "TYPE_AABB",
+     "value": 16
+    },
+    {
+     "name": "TYPE_BASIS",
+     "value": 17
+    },
+    {
+     "name": "TYPE_TRANSFORM3D",
+     "value": 18
+    },
+    {
+     "name": "TYPE_PROJECTION",
+     "value": 19
+    },
+    {
+     "name": "TYPE_COLOR",
+     "value": 20
+    },
+    {
+     "name": "TYPE_STRING_NAME",
+     "value": 21
+    },
+    {
+     "name": "TYPE_NODE_PATH",
+     "value": 22
+    },
+    {
+     "name": "TYPE_RID",
+     "value": 23
+    },
+    {
+     "name": "TYPE_OBJECT",
+     "value": 24
+    },
+    {
+     "name": "TYPE_CALLABLE",
+     "value": 25
+    },
+    {
+     "name": "TYPE_SIGNAL",
+     "value": 26
+    },
+    {
+     "name": "TYPE_DICTIONARY",
+     "value": 27
+    },
+    {
+     "name": "TYPE_ARRAY",
+     "value": 28
+    },
+    {
+     "name": "TYPE_PACKED_BYTE_ARRAY",
+     "value": 29
+    },
+    {
+     "name": "TYPE_PACKED_INT32_ARRAY",
+     "value": 30
+    },
+    {
+     "name": "TYPE_PACKED_INT64_ARRAY",
+     "value": 31
+    },
+    {
+     "name": "TYPE_PACKED_FLOAT32_ARRAY",
+     "value": 32
+    },
+    {
+     "name": "TYPE_PACKED_FLOAT64_ARRAY",
+     "value": 33
+    },
+    {
+     "name": "TYPE_PACKED_STRING_ARRAY",
+     "value": 34
+    },
+    {
+     "name": "TYPE_PACKED_VECTOR2_ARRAY",
+     "value": 35
+    },
+    {
+     "name": "TYPE_PACKED_VECTOR3_ARRAY",
+     "value": 36
+    },
+    {
+     "name": "TYPE_PACKED_COLOR_ARRAY",
+     "value": 37
+    },
+    {
+     "name": "TYPE_PACKED_VECTOR4_ARRAY",
+     "value": 38
+    },
+    {
+     "name": "TYPE_MAX",
+     "value": 39
+    }
+   ]
+  }
+ ],
+ "singletons": [
+  {
+   "name": "Input",
+   "type": "Input"
+  }
+ ],
+ "classes": [
+  {
+   "name": "Input",
+   "is_refcounted": false,
+   "is_instantiable": false,
+   "inherits": "Object",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "is_action_pressed",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1558498928,
+     "return_value": {
+      "type": "bool"
+     },
+     "arguments": [
+      {
+       "name": "action",
+       "type": "StringName"
+      },
+      {
+       "name": "exact_match",
+       "type": "bool",
+       "default_value": "false"
+      }
+     ]
+    },
+    {
+     "name": "get_connected_joypads",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 2915620761,
+     "return_value": {
+      "type": "typedarray::int"
+     }
+    },
+    {
+     "name": "parse_input_event",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3754044979,
+     "arguments": [
+      {
+       "name": "event",
+       "type": "InputEvent",
+       "meta": "required"
+      }
+     ]
+    }
+   ],
+   "enums": []
+  },
+  {
+   "name": "InputEvent",
+   "is_refcounted": true,
+   "is_instantiable": false,
+   "inherits": "Resource",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "is_match",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1754951977,
+     "hash_compatibility": [
+      3392494811
+     ],
+     "return_value": {
+      "type": "bool"
+     },
+     "arguments": [
+      {
+       "name": "event",
+       "type": "InputEvent"
+      },
+      {
+       "name": "exact_match",
+       "type": "bool",
+       "default_value": "true"
+      }
+     ]
+    }
+   ],
+   "enums": []
+  },
+  {
+   "name": "Node",
+   "is_refcounted": false,
+   "is_instantiable": true,
+   "inherits": "Object",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "get_name",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 2002593661,
+     "return_value": {
+      "type": "StringName"
+     }
+    },
+    {
+     "name": "add_child",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3863233950,
+     "hash_compatibility": [
+      3070154285
+     ],
+     "arguments": [
+      {
+       "name": "node",
+       "type": "Node",
+       "meta": "required"
+      },
+      {
+       "name": "force_readable_name",
+       "type": "bool",
+       "default_value": "false"
+      },
+      {
+       "name": "internal",
+       "type": "enum::Node.InternalMode",
+       "default_value": "0"
+      }
+     ]
+    },
+    {
+     "name": "get_parent",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3160264692,
+     "return_value": {
+      "type": "Node"
+     }
+    }
+   ],
+   "enums": [
+    {
+     "name": "ProcessMode",
+     "is_bitfield": false,
+     "values": [
+      {
+       "name": "PROCESS_MODE_INHERIT",
+       "value": 0
+      },
+      {
+       "name": "PROCESS_MODE_PAUSABLE",
+       "value": 1
+      },
+      {
+       "name": "PROCESS_MODE_WHEN_PAUSED",
+       "value": 2
+      },
+      {
+       "name": "PROCESS_MODE_ALWAYS",
+       "value": 3
+      },
+      {
+       "name": "PROCESS_MODE_DISABLED",
+       "value": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Node2D",
+   "is_refcounted": false,
+   "is_instantiable": true,
+   "inherits": "Node",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "set_position",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 743155724,
+     "arguments": [
+      {
+       "name": "position",
+       "type": "Vector2"
+      }
+     ]
+    },
+    {
+     "name": "get_position",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3341600327,
+     "return_value": {
+      "type": "Vector2"
+     }
+    }
+   ],
+   "enums": []
+  },
+  {
+   "name": "Object",
+   "is_refcounted": false,
+   "is_instantiable": true,
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "get_class",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 201670096,
+     "return_value": {
+      "type": "String"
+     }
+    },
+    {
+     "name": "set_script",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1114965689,
+     "arguments": [
+      {
+       "name": "script",
+       "type": "Variant"
+      }
+     ]
+    },
+    {
+     "name": "emit_signal",
+     "is_const": false,
+     "is_vararg": true,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 4047867050,
+     "return_value": {
+      "type": "enum::Error"
+     },
+     "arguments": [
+      {
+       "name": "signal",
+       "type": "StringName"
+      }
+     ]
+    },
+    {
+     "name": "connect",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1518946055,
+     "hash_compatibility": [
+      1469446357
+     ],
+     "return_value": {
+      "type": "enum::Error"
+     },
+     "arguments": [
+      {
+       "name": "signal",
+       "type": "StringName"
+      },
+      {
+       "name": "callable",
+       "type": "Callable"
+      },
+      {
+       "name": "flags",
+       "type": "int",
+       "meta": "uint32",
+       "default_value": "0"
+      }
+     ]
+    },
+    {
+     "name": "is_blocking_signals",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 36873697,
+     "return_value": {
+      "type": "bool"
+     }
+    }
+   ],
+   "enums": []
+  },
+  {
+   "name": "RefCounted",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "Object",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "get_reference_count",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3905245786,
+     "return_value": {
+      "type": "int",
+      "meta": "int32"
+     }
+    }
+   ],
+   "enums": []
+  },
+  {
+   "name": "Resource",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "RefCounted",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "get_path",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 201670096,
+     "return_value": {
+      "type": "String"
+     }
+    },
+    {
+     "name": "duplicate",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 482882304,
+     "return_value": {
+      "type": "Resource"
+     },
+     "arguments": [
+      {
+       "name": "deep",
+       "type": "bool",
+       "default_value": "false"
+      }
+     ]
+    }
+   ],
+   "enums": []
+  }
+ ]
+}

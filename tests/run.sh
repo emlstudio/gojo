@@ -4,7 +4,7 @@
 set -e
 
 # compile <project>: builds a project's scripts, as the editor does on save
-compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" godot build/gojo_describe; }
+compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" example/addons/gojo/mojo/godot build/gojo_describe; }
 
 # project <name>: a copy of the example project for one test, so tests can run side by side
 project() {
@@ -26,6 +26,7 @@ install() {
 
 # Independent pieces run side by side; `finish` waits for them and fails if any failed.
 pids=""
+others=""
 finish() {
     failed=0
     for pid in $pids; do wait "$pid" || failed=1; done
@@ -38,11 +39,14 @@ mkdir -p build/fixtures
 project attach
 project reload
 project build
+project api
+cp tests/fixtures/api/scripts/*.mojo build/projects/api/scripts/
 project editor
 rm -rf build/projects/editor/.godot/gojo
 cp -R tests/fixtures/editor_driver/addons/editor_driver build/projects/editor/addons/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_driver/plugin.cfg")\n' >> build/projects/editor/project.godot
 compile build/projects/attach & pids="$pids $!"
+compile build/projects/api & pids="$pids $!"
 for name in player_v1 player_v2 reload/a reload/b reload/renamed reload/gone; do
     cp -R "tests/fixtures/$name" build/fixtures/
     compile "build/fixtures/$(basename $name)" & pids="$pids $!"
@@ -56,10 +60,19 @@ cp $reload/game_1.json $reload/game_5.json
 head -c 4096 /dev/urandom > $reload/game_5.dylib
 printf 1 > $reload/current
 
+cp -R build/projects/attach build/projects/slice
+rm -rf build/projects/slice/.godot/gojo
+
 [ "$1" = prepare ] && exit 0
+godot_test() { python3 tests/godot/run.py 60 "build/projects/$1" --script "res://tests/$1.gd"; }
+godot_test reload & reload=$!  # long, but mostly waiting
 build/core_tests -ns & pids="$pids $!"
-for name in attach reload build; do
-    python3 tests/godot/run.py 60 build/projects/$name --script res://tests/$name.gd & pids="$pids $!"
+python3 tests/tools/test_gen_api.py & pids="$pids $!"
+for name in attach api build; do
+    godot_test $name & pids="$pids $!"
 done
 python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
-finish
+finish || others=failed
+# This one measures time, so it waits for the tests that compile.
+python3 tests/godot/slice.py build/projects/slice & pids="$reload $!"
+finish && [ -z "$others" ]

@@ -1,6 +1,7 @@
 #include "build.h"
 
 #include "process.h"
+#include "trim.h"
 
 #include <algorithm>
 #include <chrono>
@@ -88,47 +89,91 @@ static std::vector<int> build_numbers(const fs::path &folder) {
     return { numbers.begin(), numbers.end() };
 }
 
+struct Compiler {
+    std::string path;
+    std::map<std::string, std::string> environment;
+
+    explicit Compiler(const std::string &mojo) : path(mojo) {
+        fs::path root = fs::path(mojo).parent_path().parent_path();
+        const char *old = getenv("PATH");
+        environment = {
+            { "CONDA_PREFIX", root.string() },
+            { "MODULAR_HOME", (root / "share/max").string() },
+            { "PATH", (root / "bin").string() + ":" + (old ? old : "/usr/bin:/bin") },
+        };
+    }
+
+    ProcessResult run(std::vector<std::string> arguments, const fs::path &folder) const {
+        arguments.insert(arguments.begin(), path);
+        return run_process(arguments, folder.string(), environment, 120.0);
+    }
+
+    // The compiler's version. Asking takes a moment, so the answer is kept in `cache`.
+    std::string version(const fs::path &cache) const {
+        std::string id = path + " " + std::to_string((long long)(fs::last_write_time(path).time_since_epoch().count())) + "\n";
+        std::string known = read_file(cache / "compiler");
+        if (known.compare(0, id.size(), id) == 0) {
+            return known.substr(id.size());
+        }
+        ProcessResult r = run({ "--version" }, cache);
+        if (r.code == 0) {
+            write_file(cache / "compiler", id + r.output);
+        }
+        return r.output;
+    }
+};
+
+// Compiles the part of the godot package that these scripts use into <out>/godot.mojoc,
+// unless that is what it holds already. Returns an error, or nothing.
+static std::string compile_package(const Compiler &compiler, const fs::path &package, const std::vector<ScriptSource> &sources, const fs::path &cache, const fs::path &out) {
+    std::set<std::string> names;
+    for (const ScriptSource &source : sources) {
+        names.merge(names_in(source.text));
+    }
+    std::map<std::string, std::string> files;
+    std::string key = compiler.version(cache);
+    for (auto &item : fs::recursive_directory_iterator(package)) {
+        if (item.path().extension() == ".mojo") {
+            std::string name = item.path().lexically_relative(package).generic_string();
+            std::string text = read_file(item.path());
+            files[name] = name == "generated/classes.mojo" ? trim_api(text, names) : text;
+        }
+    }
+    for (auto &[name, text] : files) {
+        key += name + " " + std::to_string(std::hash<std::string>()(text)) + "\n";
+    }
+    if (fs::exists(out / "godot.mojoc") && read_file(cache / "godot.key") == key) {
+        return "";
+    }
+    fs::remove(cache / "godot.key");
+    fs::create_directories(cache / "godot");
+    write_stage(cache / "godot", files);
+    ProcessResult r = compiler.run({ "precompile", (cache / "godot").string(), "-o", (out / "godot.mojoc").string() }, cache);
+    if (r.code != 0) {
+        return "Gojo's own godot package doesn't compile with this Mojo version:\n" + r.output;
+    }
+    write_file(cache / "godot.key", key);
+    return "";
+}
+
 static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource> &sources) {
     fs::path output = setup.output, stage_dir = output / "stage", cache = output / "cache", builds = output / "build";
+    fs::path package = output / "package";  // holds the compiled packages and nothing else, for -I
     fs::create_directories(stage_dir);
     fs::create_directories(cache);
+    fs::create_directories(package);
     fs::create_directories(builds);
     if (access(setup.mojo.c_str(), X_OK) != 0) {
         return failed("can't find Mojo at " + setup.mojo + ". Install it with pixi, or set gojo/toolchain/mojo_path in the project settings");
     }
-    fs::path root = fs::path(setup.mojo).parent_path().parent_path();
-    const char *path = getenv("PATH");
-    std::map<std::string, std::string> environment = {
-        { "CONDA_PREFIX", root.string() },
-        { "MODULAR_HOME", (root / "share/max").string() },
-        { "PATH", (root / "bin").string() + ":" + (path ? path : "/usr/bin:/bin") },
-    };
-    auto mojo = [&](std::vector<std::string> arguments) {
-        arguments.insert(arguments.begin(), setup.mojo);
-        return run_process(arguments, stage_dir.string(), environment, 120.0);
-    };
+    Compiler compiler(setup.mojo);
+    auto mojo = [&](std::vector<std::string> arguments) { return compiler.run(arguments, stage_dir); };
 
+    std::string error = compile_package(compiler, setup.godot_package, sources, cache, package);
+    if (!error.empty()) {
+        return failed(error);
+    }
     Stage stage = make_stage(sources);
-
-    // The godot package, compiled again only when it or the compiler changes.
-    std::string key = setup.mojo + " " + std::to_string((long long)(fs::last_write_time(setup.mojo).time_since_epoch().count()));
-    std::set<std::string> package;
-    for (auto &item : fs::recursive_directory_iterator(setup.godot_package)) {
-        if (item.path().extension() == ".mojo") {
-            package.insert(item.path().string());
-        }
-    }
-    for (auto &file : package) {
-        key += "\n" + file + " " + std::to_string(std::hash<std::string>()(read_file(file)));
-    }
-    if (read_file(cache / "godot.key") != key || !fs::exists(cache / "godot.mojoc")) {
-        ProcessResult r = mojo({ "precompile", setup.godot_package, "-o", (cache / "godot.mojoc").string() });
-        if (r.code != 0) {
-            return failed("Gojo's own godot package doesn't compile with this Mojo version:\n" + r.output);
-        }
-        write_file(cache / "godot.key", key);
-    }
-
     write_stage(stage_dir, stage.files);
     std::vector<int> numbers = build_numbers(builds);
     int number = numbers.empty() ? 1 : numbers.back() + 1;
@@ -137,8 +182,8 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
 
     // `mojo build` ignores mistakes in code that nothing calls; `precompile` reports them.
     auto check = std::async(std::launch::async, mojo,
-            std::vector<std::string>{ "precompile", "-I", cache.string(), "game", "-o", (cache / "game.mojoc").string() });
-    ProcessResult built = mojo({ "build", "--emit", "shared-lib", "-I", cache.string(), "entry.mojo", "-o", library.string(),
+            std::vector<std::string>{ "precompile", "-I", package.string(), "game", "-o", (cache / "game.mojoc").string() });
+    ProcessResult built = mojo({ "build", "--emit", "shared-lib", "-I", package.string(), "entry.mojo", "-o", library.string(),
             "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup" });
     ProcessResult checked = check.get();
 
@@ -164,7 +209,7 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
 
     // At its final path, because macOS spends about 100 ms checking a new library the
     // first time it is loaded, and the game shouldn't wait for that.
-    ProcessResult described = run_process({ setup.describe, library.string(), description.string() }, stage_dir.string(), environment, 10.0);
+    ProcessResult described = run_process({ setup.describe, library.string(), description.string() }, stage_dir.string(), compiler.environment, 10.0);
     if (described.code != 0) {
         return give_up(failed(described.timed_out ? "a script's __init__ took more than 10 seconds"
                         : described.code == -1    ? "a script crashed in __init__\n" + described.output

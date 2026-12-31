@@ -34,7 +34,7 @@ static GojoValue text(const char *s) {
 TEST_CASE("describe lists supported fields with their defaults") {
     Library l = open_ok(V1);
     CHECK(l.description() ==
-          R"({"api": "1", "scripts": [{"path": "scripts/player.mojo", "name": "Player", "base": "Node2D", "fields": [)"
+          R"({"api": ")" + std::to_string(GOJO_API_HASH) + R"(", "scripts": [{"path": "scripts/player.mojo", "name": "Player", "base": "Node2D", "fields": [)"
           R"({"index": 1, "name": "speed", "type": 3, "default": 5.0, "hidden": false}, )"
           R"({"index": 2, "name": "title", "type": 4, "default": "gull", "hidden": false}, )"
           R"({"index": 3, "name": "_time", "type": 3, "default": 0.0, "hidden": true}]}]})");

@@ -1,5 +1,7 @@
 // The C interface between the plugin and a compiled script library.
 #pragma once
+#include "api_hash.h"
+
 #include <stdint.h>
 
 // Type numbers match Godot's Variant types.
@@ -31,17 +33,25 @@ typedef struct {
     X(void, ready, (int32_t script, void *instance)) \
     X(void, process, (int32_t script, void *instance, double delta))
 
-// Must equal API_HASH in godot/host.mojo.
-#define GOJO_API_HASH 1ull
 
 // The plugin (and gojo_describe, as stubs) exports these for script libraries to call.
 #ifdef __cplusplus
 extern "C" {
 #endif
 #define GOJO_EXPORT __attribute__((visibility("default")))
-// Calls method number `method` of the generated table on an object, by instance ID.
-// `ret` is left alone if the object no longer exists.
+//
+// call: runs row `method` of plugin/generated/methods.inc on an object, by instance ID. If the
+// object is gone it logs an error and leaves `ret` alone. Text goes in as GojoValue, and comes
+// back as a GojoValue whose string has to be given to text_free.
+// new: returns the ID of a new object, with one reference if it is reference counted.
 GOJO_EXPORT void gojo_host_call(int32_t method, uint64_t object_id, const void *const *args, void *ret);
+GOJO_EXPORT void gojo_host_text_free(const char *text);
+GOJO_EXPORT uint64_t gojo_host_new(const GojoValue *class_name);
+GOJO_EXPORT void gojo_host_free(uint64_t object_id);
+GOJO_EXPORT uint8_t gojo_host_is_valid(uint64_t object_id);
+GOJO_EXPORT uint8_t gojo_host_is_class(uint64_t object_id, const GojoValue *class_name);
+GOJO_EXPORT void gojo_host_retain(uint64_t object_id);
+GOJO_EXPORT void gojo_host_release(uint64_t object_id);
 #ifdef __cplusplus
 }
 #endif

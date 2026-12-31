@@ -7,6 +7,8 @@ version = "0.1.0"
 
 [tasks]
 build = "scons -Q -j10"
+# Builds compile only the parts of the API that scripts use, so check here that all of it compiles.
+bindings = "python3 tools/gen_api.py && mojo precompile godot -o build/godot_full.mojoc"
 test = { cmd = "sh tests/run.sh", depends-on = ["build"] }
 
 [dependencies]

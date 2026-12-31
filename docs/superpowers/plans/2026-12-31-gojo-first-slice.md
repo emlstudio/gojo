@@ -32,8 +32,8 @@ Execution: native, in one session. Tick each step as soon as its result is check
   - [ ] Task 5: Editor integration (only Eric's hands-on check is left)
   - [x] Review, fix, commit
 - [ ] **Section C: Full Godot API and finish**
-  - [ ] Task 6: Generated Godot API (build-time gate)
-  - [ ] Task 7: The whole slice, end to end
+  - [x] Task 6: Generated Godot API (build-time gate)
+  - [ ] Task 7: The whole slice, end to end (only Eric's walk-through is left)
   - [ ] Review, fix, commit
 
 ## Global Constraints
@@ -276,24 +276,24 @@ Shape of the output:
 
 The plugin converts strings and object IDs using argument types in `methods.inc`. A call on a freed or empty handle logs `Class.method called on a freed object`, and the Mojo side returns the type's default value.
 
-- [ ] **Step 1:** Write the failing generator tests on a sample with `Object`, `RefCounted`, `Node`, `Node2D` and `Input`: exact expected text for `Node2D.set_position`, a singleton method, a keyword clash and a default argument; the skipped count; and identical output from two runs.
-- [ ] **Step 2:** Write the failing test `api.gd`, with a script that sets and reads `position`, reads `get_name()`, adds a child, and calls a freed node. Assert the values, one freed-object error, and that a `RefCounted` object's reference count returns to its starting value after 1,000 handle copies.
-- [ ] **Step 3:** Run them. Expected: FAIL, `gen_api.py` missing.
-- [ ] **Step 4:** Implement, starting with those five classes, then generate everything.
-- [ ] **Step 5: Gate.** With the full API, time 10 edits of `player.mojo` from save to `current` changing. Target: median under 1.5 s, which leaves room for the reload. If it is slower, generate only the classes that scripts name plus their parents, and measure again. Record both numbers in the README. If it is still slower, stop and bring Eric the numbers.
-- [ ] **Step 6:** Run `pixi run test`. Expected: all pass, with the hand-written `Node2D` from Task 1 gone.
+- [x] **Step 1:** Write the failing generator tests on a sample with `Object`, `RefCounted`, `Node`, `Node2D` and `Input`: exact expected text for `Node2D.set_position`, a singleton method, a keyword clash and a default argument; the skipped count; and identical output from two runs.
+- [x] **Step 2:** Write the failing test `api.gd`, with a script that sets and reads `position`, reads `get_name()`, adds a child, and calls a freed node. Assert the values, one freed-object error, and that a `RefCounted` object's reference count returns to its starting value after 1,000 handle copies.
+- [x] **Step 3:** Run them. Expected: FAIL, `gen_api.py` missing.
+- [x] **Step 4:** Implement, starting with those five classes, then generate everything.
+- [x] **Step 5: Gate.** With the full API, time 10 edits of `player.mojo` from save to `current` changing. Target: median under 1.5 s, which leaves room for the reload. If it is slower, generate only the classes that scripts name plus their parents, and measure again. Record both numbers in the README. (Result: 1.88 s with the full API, 1.26 s with only the parts scripts use, which is what builds now do.) If it is still slower, stop and bring Eric the numbers.
+- [x] **Step 6:** Run `pixi run test`. Expected: all pass, with the hand-written `Node2D` from Task 1 gone.
 
 ### Task 7: The whole slice, end to end
 
 **Files:**
-- Create: `README.md`, `example/tests/slice.gd`, `tests/godot/slice.sh`
+- Create: `README.md`, `example/tests/slice_game.gd`, `tests/godot/slice.py`
 - Modify: `example/scripts/player.mojo` (the spec's sample script)
 
-- [ ] **Step 1:** Write `slice.sh`: a headless editor and a headless game run on the same temporary project copy. It edits `player.mojo`, and the game prints a timestamp when the new behaviour starts. Assert:
+- [x] **Step 1:** Write `slice.py`: a headless editor and a headless game run on the same temporary project copy. It edits `player.mojo`, and the game prints a timestamp when the new behaviour starts. Assert:
   - save to new behaviour is under 2 seconds (median of 5)
   - after a broken save, the game keeps moving and the editor log has the file and line
   - after the fix, the next change takes over
-- [ ] **Step 2:** Run it. Fix what it finds, adding a test to the task that owns the code. Expected in the end: PASS.
-- [ ] **Step 3:** Write the README: what Gojo is, setup, a first script, how reload treats fields, current limits, and measured build and reload times.
-- [ ] **Step 4:** Run `pixi run test` from a fresh clone in a temporary folder. Expected: all pass.
-- [ ] **Step 5:** Ask Eric to walk through the spec's five first-slice steps in the editor.
+- [x] **Step 2:** Run it. Fix what it finds, adding a test to the task that owns the code. Expected in the end: PASS.
+- [x] **Step 3:** Write the README: what Gojo is, setup, a first script, how reload treats fields, current limits, and measured build and reload times.
+- [x] **Step 4:** Run `pixi run test` from a fresh clone in a temporary folder. Expected: all pass.
+- [ ] **Step 5:** (waiting for Eric) Ask Eric to walk through the spec's five first-slice steps in the editor.

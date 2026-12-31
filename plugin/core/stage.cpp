@@ -282,8 +282,7 @@ static std::string entry_file(const std::vector<Entry> &scripts, const Handles &
 
 std::string script_template(const std::string &class_name, const std::string &base) {
     return "from godot import *\n\n\nstruct " + class_name + "(Script):\n    var node: " + base +
-            "\n\n    def __init__(out self):\n        self.node = " + base +
-            "()\n\n    def ready(mut self):\n        pass\n\n    def process(mut self, delta: Float64):\n        pass\n";
+            "\n\n    def ready(mut self):\n        pass\n\n    def process(mut self, delta: Float64):\n        pass\n";
 }
 
 Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &classes) {

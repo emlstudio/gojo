@@ -20,6 +20,7 @@ func _initialize() -> void:
 		await physics_frame
 	await process_frame
 	OS.remove_logger(listener)
+	check(quiet.get("beats") == 0 and quiet.get("draws") == 0, "a script without __init__ runs, and its fields start at 0")
 	check(caller.get("readies") == 1, "ready runs once")
 	check(caller.get("steps") > 0 and is_equal_approx(caller.get("step_time"), 1.0 / 60), "physics_process gets the step")
 	check(not caller.is_processing(), "a script without process isn't processed")

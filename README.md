@@ -31,6 +31,8 @@ struct Player(Script):
 
 - One `Script` struct per file. Files without one are ordinary modules.
 - The type of `node` says which nodes the script can be attached to.
+- `__init__` is optional. Without it, fields start at 0, `False`, empty text or an empty handle. Write
+  one when a field should start as something else; it then has to set every field, `node` included.
 - Godot calls these methods, if a script has them: `ready`, `process(delta)`,
   `physics_process(delta)`, `unhandled_input(event)` and `draw`. Call Godot from a script's methods,
   not from `__init__`, which also runs outside the game to find the fields' defaults.

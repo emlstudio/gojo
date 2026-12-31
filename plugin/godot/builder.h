@@ -15,8 +15,12 @@ class GojoBuilder : public godot::RefCounted {
 public:
     // Call often: notices changed files, starts a build, and picks up its result.
     void poll();
+    // Where the compiler is, or would be.
+    static std::string find_mojo();
     // Makes sure the files as they are now have been built. True if that worked.
     bool build_and_wait();
+    // The same, but only if a script changed after the newest build, or there is none.
+    void catch_up();
     bool is_building() const { return running.valid(); }
     const std::vector<Diagnostic> &errors() const { return last.errors; }
     godot::Array get_errors() const;  // dictionaries with path, line, column and message

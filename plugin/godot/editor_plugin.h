@@ -1,5 +1,6 @@
 #pragma once
 #include "builder.h"
+#include "export_plugin.h"
 #include "highlighter.h"
 
 #include <godot_cpp/classes/editor_plugin.hpp>
@@ -29,6 +30,7 @@ private:
 
     godot::Ref<GojoBuilder> builder;
     godot::Ref<GojoHighlighter> highlighter;
+    godot::Ref<GojoExportPlugin> exporter;
 };
 
 }  // namespace gojo

@@ -3,6 +3,7 @@
 #include "instance.h"
 
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -26,15 +27,33 @@ static int64_t current_build() {
     return FileAccess::file_exists(file) ? FileAccess::get_file_as_string(file).to_int() : 0;
 }
 
-bool ScriptHost::load(int64_t number, String &error) {
+String ScriptHost::current_file() {
+    int64_t number = current_build();
+    return number ? ProjectSettings::get_singleton()->globalize_path(String(BUILD_DIR) + "game_" + String::num_int64(number) + ".dylib") : String();
+}
+
+// Whether this is a game that was exported, rather than run from the editor.
+static bool exported() {
+    static const bool is = OS::get_singleton()->has_feature("template");
+    return is;
+}
+
+bool ScriptHost::load_build(int64_t number, String &error) {
     String base = String(BUILD_DIR) + "game_" + String::num_int64(number);
+    if (!load(ProjectSettings::get_singleton()->globalize_path(base + ".dylib"), base + ".json", error)) {
+        return false;
+    }
+    build = number;
+    return true;
+}
+
+bool ScriptHost::load(const String &library_file, const String &description_file, String &error) {
     Description next_description;
-    if (!next_description.load(base + ".json", error)) {
+    if (!next_description.load(description_file, error)) {
         return false;
     }
     std::string reason;
-    String path = ProjectSettings::get_singleton()->globalize_path(base + ".dylib");
-    std::optional<Library> next = Library::open(path.utf8().get_data(), GOJO_API_HASH, reason);
+    std::optional<Library> next = Library::open(library_file.utf8().get_data(), GOJO_API_HASH, reason);
     if (!next) {
         error = String::utf8(reason.c_str());
         return false;
@@ -46,7 +65,6 @@ bool ScriptHost::load(int64_t number, String &error) {
     std::optional<Library> old = std::move(library);
     library = std::move(next);
     loaded = std::move(next_description);
-    build = number;
     reported.clear();
     // From here on script code runs, and it may add and free nodes with scripts.
     std::vector<GojoInstance *> waiting = all_instances();
@@ -98,9 +116,18 @@ bool ScriptHost::load_current() {
     if (library) {
         return true;
     }
+    if (exported()) {
+        String error;
+        String folder = OS::get_singleton()->get_executable_path().get_base_dir().path_join("../Frameworks");
+        if (!reported_missing && !load(folder.path_join("game.dylib"), "res://.gojo/game.json", error)) {
+            reported_missing = true;
+            ERR_PRINT("Gojo can't run the game's scripts: " + error);
+        }
+        return library.has_value();
+    }
     int64_t number = current_build();
     String error = "there is no build yet; open the project in the editor to build its scripts";
-    if (number != 0 && number != bad_build && load(number, error)) {
+    if (number != 0 && number != bad_build && load_build(number, error)) {
         return true;
     }
     if (!reported_missing) {
@@ -124,6 +151,9 @@ void ScriptHost::report_once(const String &problem) {
 }
 
 void ScriptHost::poll() {
+    if (exported()) {
+        return;
+    }
     uint64_t now = Time::get_singleton()->get_ticks_msec();
     if (now < next_check || all_instances().empty()) {
         return;
@@ -134,7 +164,7 @@ void ScriptHost::poll() {
         return;
     }
     String error;
-    bad_build = load(number, error) ? 0 : number;
+    bad_build = load_build(number, error) ? 0 : number;
     if (bad_build) {
         ERR_PRINT(vformat("Gojo can't load build game_%d, so the last one keeps running: %s", number, error));
     }

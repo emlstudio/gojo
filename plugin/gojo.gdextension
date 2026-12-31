@@ -5,4 +5,5 @@ compatibility_minimum = "4.7"
 
 [libraries]
 
-macos = "res://addons/gojo/bin/libgojo.dylib"
+macos.debug = "res://addons/gojo/bin/libgojo.dylib"
+macos.release = "res://addons/gojo/bin/libgojo.release.dylib"

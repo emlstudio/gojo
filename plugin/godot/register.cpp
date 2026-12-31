@@ -23,6 +23,7 @@ static Ref<GojoSaver> saver;
 static void initialize(ModuleInitializationLevel level) {
     if (level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
         GDREGISTER_CLASS(GojoHighlighter);
+        GDREGISTER_INTERNAL_CLASS(GojoExportPlugin);
         GDREGISTER_CLASS(GojoEditorPlugin);
         EditorPlugins::add_by_type<GojoEditorPlugin>();
     }

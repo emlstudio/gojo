@@ -149,9 +149,28 @@ Then open `example/` in Godot, or `pong/`, a small game written only in Mojo. To
 `addons` folder and install Mojo there with `pixi`, at the version in `pixi.toml`. If Mojo is
 somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 
+## Exporting a game
+
+Export from **Project > Export** with a macOS preset, as for any Godot game. Gojo builds the scripts
+and puts them in the app, together with the parts of Mojo that they need, so players don't need Mojo.
+
+- Install Godot's export templates first (**Editor > Manage Export Templates**).
+- Leave **Architecture** at `universal`, which Godot's own template needs. The game still runs only on
+  Apple Silicon. Turn on **Rendering > Textures > Import ETC2 ASTC** in the project settings; the
+  export window has a button for it.
+- If a script doesn't build, the export stops and says why.
+- The app contains the names of your scripts, their fields and methods, but not their source code.
+- Apple blocks downloaded apps that it hasn't checked. To give a game to others, sign and notarize it
+  with an Apple developer account, in the same preset. Gojo hasn't been tested with that.
+
+**Licences.** The app contains four libraries of Mojo, which belong to Modular. Their licence and notices
+are in `Contents/Resources/licenses`; keep them there. The licence isn't clear about giving these
+libraries to others, and [Modular hasn't answered that yet](https://github.com/modular/modular/issues/8163).
+Read it, or ask Modular, before you sell or publish a game.
+
 ## Limits
 
-- macOS on Apple Silicon only, and no exporting of finished games yet.
+- macOS on Apple Silicon only, for the editor and for exported games.
 - No breakpoints in Godot's script editor. Autocomplete covers Godot's classes, the script itself,
   the other scripts' nodes and the common types of Mojo's library, but not your own modules.
 - No `@tool` scripts, and no other callbacks than those listed above.
@@ -170,6 +189,7 @@ somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 | `pixi run build` | builds the plugin and installs it into `example/` and `pong/` |
 | `pixi run pong` | the same, for `pong/` only |
 | `pixi run test` | builds, then runs every test, headless |
+| `pixi run sh tests/export.sh` | exports Pong and runs it cut off from Mojo; run it after changing how Gojo exports or loads scripts. It needs `build/godot_templates/macos.zip`, from Godot's export templates |
 | `pixi run bindings` | regenerates the Godot API from `extension_api.json`, and checks that it compiles |
 | `pixi run std` | updates what autocomplete knows of Mojo's library; run it after updating Mojo |
 

@@ -60,7 +60,7 @@ project objects
 project together
 project values
 project fields
-play pong pong
+play "${PONG:-pong}" pong
 cp tests/fixtures/spawn/scripts/*.mojo build/projects/spawn/scripts/
 cp tests/fixtures/callbacks/scripts/*.mojo build/projects/callbacks/scripts/
 cp -R tests/fixtures/signals/. build/projects/signals/
@@ -73,6 +73,10 @@ project editor
 rm -rf build/projects/editor/.godot/gojo
 cp -R tests/fixtures/editor_driver/addons/editor_driver build/projects/editor/addons/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_driver/plugin.cfg")\n' >> build/projects/editor/project.godot
+project stale
+cp -R tests/fixtures/stale/. build/projects/stale/
+printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/stale_driver/plugin.cfg")\n' >> build/projects/stale/project.godot
+compile build/projects/stale & pids="$pids $!"
 compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
 compile build/projects/callbacks & pids="$pids $!"
@@ -96,6 +100,8 @@ cp $reload/game_1.json $reload/game_5.json
 head -c 4096 /dev/urandom > $reload/game_5.dylib
 printf 1 > $reload/current
 
+# The stale project's script gains fields that its build doesn't have.
+printf '    var label: Label\n    var labels: List[Label]\n    var power: Int\n    var words: List[String]\n' >> build/projects/stale/scripts/keeper.mojo
 cp -R build/projects/attach build/projects/slice
 rm -rf build/projects/slice/.godot/gojo
 
@@ -111,6 +117,7 @@ for name in attach api build spawn threads callbacks signals together values; do
 done
 godot_test pong --fixed-fps 60 & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
+python3 tests/godot/run.py 60 build/projects/stale --editor & pids="$pids $!"
 finish || others=failed
 # This one measures time, so it waits for the tests that compile.
 python3 tests/godot/slice.py build/projects/slice & pids="$long $!"

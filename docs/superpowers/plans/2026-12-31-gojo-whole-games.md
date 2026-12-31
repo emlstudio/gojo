@@ -37,8 +37,8 @@ One review at the end of each part, not per task. **Stop after each part** for E
   - [x] Task 10: Pong uses them
   - [ ] Review, fix, Eric tries it
 - [ ] **Part 3: Exporting**
-  - [ ] Task 11: Prove an exported game runs without Mojo (gate)
-  - [ ] Task 12: Export from Godot's Export window
+  - [x] Task 11: Prove an exported game runs without Mojo (gate)
+  - [x] Task 12: Export from Godot's Export window
   - [ ] Review, fix, Eric tries it
 - [ ] **Part 4: `@tool` scripts**
   - [ ] Task 13: A separate library for tool scripts
@@ -314,7 +314,7 @@ Rejected: a live `Array` type sharing Godot's own array. It avoids copies, but e
 
 **(proposed)**
 
-- Export from Godot's own Export window, for macOS on Apple Silicon only. Export templates for 4.7.2 are already installed on this Mac.
+- Export from Godot's own Export window, for macOS on Apple Silicon only. This needs Godot's export template for macOS, which is `universal` only and wasn't installed on this Mac. The tests use a copy in `build/godot_templates/`.
 - The game gets the script library, its description, and the four Mojo runtime files it needs: `libKGENCompilerRTShared.dylib`, `libAsyncRTRuntimeGlobals.so`, `libMSupportGlobals.dylib` and `libLLVMSupport.dylib`. It doesn't watch for new builds.
 - `.mojo` files are exported empty, so the source code isn't handed out.
 - **Licence.** Section 1.2 of the MAX License that comes with Mojo 1.3.0 allows shipping "certain portions" inside an application, with a copy of the terms, but doesn't list which. The export therefore always includes `MAX_LICENSE` and `Third-Party-Notices`, and the README says what is unclear and links to [modular/modular#8163](https://github.com/modular/modular/issues/8163). Read that issue again when starting this part. Building the runtime from Modular's Apache-licensed source is the fallback; it isn't part of this plan.
@@ -327,10 +327,10 @@ Rejected: a live `Array` type sharing Godot's own array. It avoids copies, but e
 **Interfaces:**
 - Produces: in an exported game (`OS::has_feature("template")`), `ScriptHost::load_current` loads `game.dylib` from the app's `Contents/Frameworks`, found from `OS::get_executable_path()`, and its description from `res://.gojo/game.json`, and `poll` does nothing.
 
-- [ ] **Step 1: Write `tests/export.sh`.** It exports a copy of `pong/` with `--headless --export-release`, moves the app to a new folder with a space in its name, and runs it with `--headless` under `sandbox-exec`, with a profile that denies reading `the home folder` and the rattler cache. The game's first script prints `PONG READY`.
-- [ ] **Step 2: Run it.** Expected: FAIL, because the app has no script library.
-- [ ] **Step 3: Get it to pass by hand first:** copy the files into the app, set their search path with `install_name_tool -add_rpath @loader_path`, and sign them and then the app with `codesign --force --sign -`.
-- [ ] **Step 4: Check that nothing outside is used.** `DYLD_PRINT_LIBRARIES=1` lists only files inside the app and in `/usr/lib` and `/System`. Write here which files were really needed. If it can't be made to run, stop and tell Eric.
+- [x] **Step 1: Write `tests/export.sh`.** It exports a copy of `pong/` with `--headless --export-release`, moves the app to a new folder with a space in its name, and runs it with `--headless` under `sandbox-exec`, with a profile that denies reading `the home folder` and the rattler cache. The game's first script prints `PONG READY`.
+- [x] **Step 2: Run it.** Expected: FAIL, because the app has no script library.
+- [x] **Step 3: Get it to pass by hand first:** copy the files into the app, set their search path with `install_name_tool -add_rpath @loader_path`, and sign them and then the app with `codesign --force --sign -`.
+- [x] **Step 4: Check that nothing outside is used.** `DYLD_PRINT_LIBRARIES=1` lists only files inside the app and in `/usr/lib` and `/System`. Write here which files were really needed. If it can't be made to run, stop and tell Eric. *(Needed: `game.dylib`, the four runtime files named in the Design, `libgojo.release.dylib` and the description; nothing else outside `/usr/lib` and `/System`. macOS removes `DYLD_PRINT_LIBRARIES` for signed apps, so the test asks `lsof` instead.)*
 
 ### Task 12: Export from Godot's Export window
 
@@ -339,15 +339,15 @@ Rejected: a live `Array` type sharing Godot's own array. It avoids copies, but e
 **Interfaces:**
 - Produces: `class GojoExportPlugin : EditorExportPlugin`, registered by `GojoEditorPlugin`. `static String GojoExportPlugin::prepare(const String &folder)` puts the library and runtime files there with their search paths set and signed, and returns an error or nothing.
 
-- [ ] **Step 1: Extend `export.sh`,** which now does nothing by hand. Expected results: the app contains both licence files where a person can open them; no `.mojo` source text is in the `.pck`; `codesign --verify --deep` passes; debug and release exports both run.
-- [ ] **Step 2: Add the failing cases,** each stopping the export with one clear error: a script that doesn't build; a preset for `universal` or `x86_64` (`Gojo can only export for Apple Silicon: set Architecture to arm64`); another platform.
-- [ ] **Step 3: Run it.** Expected: FAIL, because there is no export plugin.
-- [ ] **Step 4: Implement.** `_export_begin` builds and calls `prepare`, then `add_shared_object` for each library. `_export_file` replaces `.mojo` files with empty ones. The licences go in `Contents/Resources/licenses`; if Godot can't put them there, in a `licenses` folder beside the export, and say so in the README.
-- [ ] **Step 5: Run everything.** `pixi run test`, then `sh tests/export.sh`. Expected: both exit 0. The export test stays out of `pixi run test`, because it is slow; the README says when to run it.
+- [x] **Step 1: Extend `export.sh`,** which now does nothing by hand. Expected results: the app contains both licence files where a person can open them; no `.mojo` source text is in the `.pck`; `codesign --verify --deep` passes; debug and release exports both run.
+- [x] **Step 2: Add the failing cases,** each stopping the export with one clear error: a script that doesn't build; a preset for `x86_64` (`Gojo can only export for Apple Silicon: set Architecture to universal`; Godot's template for macOS is `universal` only); another platform.
+- [x] **Step 3: Run it.** Expected: FAIL, because there is no export plugin.
+- [x] **Step 4: Implement.** `_export_begin` builds and calls `prepare`, then `add_shared_object` for each library. `_export_file` replaces `.mojo` files with empty ones. The licences go in `Contents/Resources/licenses`; if Godot can't put them there, in a `licenses` folder beside the export, and say so in the README.
+- [x] **Step 5: Run everything.** `pixi run test`, then `sh tests/export.sh`. Expected: both exit 0. The export test stays out of `pixi run test`, because it is slow; the README says when to run it.
 
 ### Part 3 review
 
-- [ ] Review Part 3 against its Design and Review Focus line 5, and fix as in Part 1.
+- [x] Review Part 3 against its Design and Review Focus line 5, and fix as in Part 1. *(Found on the way: values of new fields were lost when a scene opened before the first build had finished. Fixed, with the test project `stale`.)*
 - [ ] Eric exports Pong from the Export window and plays it, if possible also on a Mac without Mojo. **Stop here until they say to go on.**
 
 ---

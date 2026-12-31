@@ -19,7 +19,7 @@ static std::string global_path(const String &path) {
 }
 
 // The project setting, or else pixi's Mojo in the project folder or the nearest one above it.
-static std::string find_mojo() {
+std::string GojoBuilder::find_mojo() {
     String chosen = ProjectSettings::get_singleton()->get_setting(MOJO_SETTING, "");
     if (!chosen.is_empty()) {
         return global_path(chosen);
@@ -42,7 +42,7 @@ static std::string find_mojo() {
 
 // The compiler and when it was installed, to notice when either changes.
 static std::string find_compiler() {
-    std::string path = find_mojo();
+    std::string path = GojoBuilder::find_mojo();
     std::error_code missing;
     auto time = fs::last_write_time(path, missing);
     return path + " " + (missing ? "missing" : std::to_string((long long)(time.time_since_epoch().count())));
@@ -135,6 +135,18 @@ bool GojoBuilder::build_and_wait() {
         report();  // so that Play says why it does nothing
     }
     return last.number != 0;
+}
+
+void GojoBuilder::catch_up() {
+    std::error_code none;
+    auto time = fs::last_write_time(global_path("res://.godot/gojo/build/current"), none);
+    int64_t newest = none ? INT64_MIN : int64_t(time.time_since_epoch().count());
+    for (auto &file : scan()) {
+        if (file.second.first > newest) {
+            build_and_wait();
+            return;
+        }
+    }
 }
 
 Array GojoBuilder::get_errors() const {

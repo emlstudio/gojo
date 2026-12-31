@@ -19,9 +19,12 @@ public:
     static void create();
     static void destroy();
 
-    // Loads the build that `current` names, unless a library is already loaded.
+    // The newest build's library on this computer, or nothing.
+    static godot::String current_file();
+
+    // Loads the build that `current` names, or an exported game's only one, unless a library is already loaded.
     bool load_current();
-    // Called every frame: swaps to a newer build when there is one, with no script running.
+    // Called every frame, but does nothing in an exported game: swaps to a newer build when there is one, with no script running.
     void poll();
     // Reads what the current build contains, without loading its library. For the editor.
     bool load_description();
@@ -52,7 +55,8 @@ private:
     bool reported_missing = false;
     std::set<godot::String> reported;  // for this build
 
-    bool load(int64_t number, godot::String &error);
+    bool load(const godot::String &library_file, const godot::String &description_file, godot::String &error);
+    bool load_build(int64_t number, godot::String &error);
 };
 
 }  // namespace gojo

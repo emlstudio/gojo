@@ -53,15 +53,22 @@ void GojoEditorPlugin::_enter_tree() {
     builder.instantiate();
     builder->connect("build_finished", callable_mp(this, &GojoEditorPlugin::build_finished));
     ScriptHost::get()->load_description();  // from the last session
+    exporter.instantiate();
+    exporter->builder = builder;
+    add_export_plugin(exporter);
     highlighter.instantiate();
     EditorInterface::get_singleton()->get_script_editor()->register_syntax_highlighter(highlighter);
     add_icon();
     EditorInterface::get_singleton()->get_base_control()->connect("theme_changed", callable_mp(this, &GojoEditorPlugin::add_icon), CONNECT_DEFERRED);
+    // Before Godot opens any scenes: values of fields that the newest build doesn't have would be lost.
+    builder->catch_up();
     set_process(true);
 }
 
 void GojoEditorPlugin::_exit_tree() {
     active = nullptr;
+    remove_export_plugin(exporter);
+    exporter.unref();
     if (ScriptEditor *editor = EditorInterface::get_singleton()->get_script_editor()) {
         editor->unregister_syntax_highlighter(highlighter);
     }

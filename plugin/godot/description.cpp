@@ -3,6 +3,7 @@
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/json.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 
 #include <set>
 
@@ -11,8 +12,56 @@ using namespace godot;
 namespace gojo {
 
 uint32_t Field::usage() const {
-    uint32_t usage = hidden || !type.shown() ? PROPERTY_USAGE_SCRIPT_VARIABLE : PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_SCRIPT_VARIABLE;
+    uint32_t usage = storage ? PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_SCRIPT_VARIABLE
+            : hidden || !type.shown() ? PROPERTY_USAGE_SCRIPT_VARIABLE : PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_SCRIPT_VARIABLE;
     return type.any ? usage | PROPERTY_USAGE_NIL_IS_VARIANT : usage;
+}
+
+// The hint string of a List, which says what is in it as type/hint:hint_string.
+static String hint_in_list(const GojoType &list, int hint, const String &text) {
+    String of = String::num_int64(list.element->type);
+    return list.element->element ? of + "/" + String::num_int64(PROPERTY_HINT_TYPE_STRING) + ":" + hint_in_list(*list.element, hint, text)
+                                 : of + "/" + String::num_int64(hint) + ":" + text;
+}
+
+static bool is_global_class(const String &name) {
+    TypedArray<Dictionary> classes = ProjectSettings::get_singleton()->get_global_class_list();
+    for (int i = 0; i < classes.size(); i++) {
+        if (String(Dictionary(classes[i])["class"]) == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<PropertyInfo> properties(const std::vector<Field> &fields) {
+    std::vector<PropertyInfo> list;
+    for (const Field &f : fields) {
+        PropertyInfo p;
+        for (const auto &[usage, name] : f.headings) {
+            p.name = name;
+            p.usage = uint32_t(usage);
+            list.push_back(p);
+        }
+        p.type = f.type.type;
+        p.name = f.name;
+        p.class_name = f.type.class_name;
+        p.usage = f.usage();
+        int hint = f.hint;
+        String text = f.hint_string;
+        if (!f.of_script.is_empty() && is_global_class(f.of_script)) {
+            const GojoType *inside = &f.type;
+            while (inside->element) {
+                inside = inside->element.get();
+            }
+            hint = inside->hint();
+            text = f.of_script;
+        }
+        p.hint = hint == PROPERTY_HINT_NONE ? f.type.hint() : f.type.element ? PROPERTY_HINT_TYPE_STRING : PropertyHint(hint);
+        p.hint_string = hint == PROPERTY_HINT_NONE ? f.type.hint_string() : f.type.element ? hint_in_list(f.type, hint, text) : text;
+        list.push_back(p);
+    }
+    return list;
 }
 
 Variant Field::own_default() const {

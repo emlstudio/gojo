@@ -75,8 +75,8 @@ public:
     int32_t _profiling_get_accumulated_data(godot::ScriptLanguageExtensionProfilingInfo *info, int32_t max) override { return 0; }
     int32_t _profiling_get_frame_data(godot::ScriptLanguageExtensionProfilingInfo *info, int32_t max) override { return 0; }
     void _frame() override;
-    bool _handles_global_class_type(const Str &type) const override { return false; }
-    Dict _get_global_class_name(const Str &path) const override { return {}; }
+    bool _handles_global_class_type(const Str &type) const override { return type == "GojoScript"; }
+    Dict _get_global_class_name(const Str &path) const override;
 
     // A template's text with its struct and node type filled in.
     static Str fill_template(const Str &text, const Str &file_name, const Str &base);

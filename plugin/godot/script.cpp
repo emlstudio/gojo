@@ -42,32 +42,63 @@ static GojoType written_type(const String &name) {
     return name.ends_with("Node") ? gojo_type("Node") : GojoType();  // another script's, from game.nodes
 }
 
-std::vector<Field> GojoScript::fields() const {
-    const ScriptInfo *i = info();
-    std::vector<Field> all = i ? i->fields : std::vector<Field>();
-    if (!Engine::get_singleton()->is_editor_hint()) {
-        return all;
-    }
-    std::lock_guard<std::mutex> guard(written_lock);
+void GojoScript::read_file() const {
     String path = "res://" + file();
     std::error_code gone;
     auto changed = std::filesystem::last_write_time(ProjectSettings::get_singleton()->globalize_path(path).utf8().get_data(), gone);
-    if (!gone && changed != written_at) {
-        written_at = changed;
-        written.clear();
-        for (const ScriptField &field : script_fields(FileAccess::get_file_as_string(path).utf8().get_data())) {
-            GojoType type = written_type(String::utf8(field.type.c_str()));
-            if (!type.nothing()) {
-                String name = String::utf8(field.name.c_str());
-                written.push_back({ -1, StringName(name), type, Variant(), name.begins_with("_"), false });
-            }
-        }
+    if (gone || changed == written_at) {
+        return;
     }
-    for (const Field &field : written) {
-        if (std::none_of(all.begin(), all.end(), [&](const Field &built) { return built.name == field.name; })) {
+    written_at = changed;
+    written.clear();
+    std::string text = FileAccess::get_file_as_string(path).utf8().get_data();
+    head = script_head(text);
+    for (const ScriptField &field : script_fields(text)) {
+        String name = String::utf8(field.name.c_str()), type = String::utf8(field.type.c_str());
+        Field f{ -1, StringName(name), written_type(type), Variant(), name.begins_with("_"), false };
+        f.hint = field.hint;
+        f.hint_string = String::utf8(field.hint_string.c_str());
+        f.storage = field.storage;
+        for (const Heading &heading : field.headings) {
+            f.headings.push_back({ heading.usage, String::utf8(heading.name.c_str()) });
+        }
+        String inside = type.replace("List[", "").replace("]", "");
+        if (inside.ends_with("Node") && !ClassDBSingleton::get_singleton()->class_exists(inside)) {
+            f.of_script = inside.trim_suffix("Node");
+        }
+        written.push_back(f);
+    }
+}
+
+ScriptHead GojoScript::written_head() const {
+    std::lock_guard<std::mutex> guard(written_lock);
+    read_file();
+    return head;
+}
+
+std::vector<Field> GojoScript::fields() const {
+    const ScriptInfo *i = info();
+    std::vector<Field> built = i ? i->fields : std::vector<Field>();
+    if (!Engine::get_singleton()->is_editor_hint()) {
+        return built;
+    }
+    std::lock_guard<std::mutex> guard(written_lock);
+    read_file();
+    std::vector<Field> all;
+    for (Field field : written) {
+        auto same = std::find_if(built.begin(), built.end(), [&](const Field &b) { return b.name == field.name; });
+        if (same != built.end()) {
+            field.index = same->index;
+            field.type = same->type;
+            field.default_value = same->default_value;
+            field.built = true;
+            built.erase(same);
+        }
+        if (!field.type.nothing()) {
             all.push_back(field);
         }
     }
+    all.insert(all.end(), built.begin(), built.end());  // gone from the file, but not from the build
     return all;
 }
 
@@ -88,8 +119,15 @@ StringName GojoScript::_get_instance_base_type() const {
         ScriptHost::get()->load_current();  // Godot asks this about autoloads before anything has a script
     }
     const ScriptInfo *i = info();
-    return i ? i->base : StringName();
+    return i ? i->base : StringName(String::utf8(written_head().base.c_str()));  // so that Add Node can make one before it is built
 }
+
+StringName GojoScript::_get_global_name() const {
+    ScriptHead h = written_head();
+    return h.global ? StringName(String::utf8(h.name.c_str())) : StringName();
+}
+
+String GojoScript::_get_class_icon_path() const { return String::utf8(written_head().icon.c_str()); }
 
 void *GojoScript::_instance_create(Object *object) const {
     void *instance = GojoInstance::create(const_cast<GojoScript *>(this), object);
@@ -278,15 +316,8 @@ Variant GojoScript::_get_property_default_value(const StringName &property) cons
 
 TypedArray<Dictionary> GojoScript::_get_script_property_list() const {
     TypedArray<Dictionary> list;
-    for (const Field &f : fields()) {
-        Dictionary d;
-        d["name"] = f.name;
-        d["type"] = f.type.type;
-        d["class_name"] = f.type.class_name;
-        d["hint"] = f.type.hint();
-        d["hint_string"] = f.type.hint_string();
-        d["usage"] = f.usage();
-        list.push_back(d);
+    for (const PropertyInfo &p : properties(fields())) {
+        list.push_back(Dictionary(p));
     }
     return list;
 }

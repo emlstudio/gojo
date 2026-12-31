@@ -2,6 +2,7 @@
 #include "values.h"
 
 #include <godot_cpp/classes/global_constants.hpp>
+#include <godot_cpp/core/property_info.hpp>
 #include <godot_cpp/variant/variant.hpp>
 #include <vector>
 
@@ -15,6 +16,13 @@ struct Field {
     bool hidden;
     bool built = true;  // or else only the script's text has it, and nobody knows its default yet, which is null then
 
+    // From the comments in its script.
+    int hint = 0;
+    godot::String hint_string;
+    bool storage = false;
+    godot::String of_script;  // the script in Enemy for EnemyNode, which may be a global class
+    std::vector<std::pair<int, godot::String>> headings;
+
     // How Godot shows and saves it.
     uint32_t usage() const;
     // The default for someone who may change it: a new one, if it is an array or dictionary.
@@ -22,6 +30,9 @@ struct Field {
     // False for what the description can't hold, such as a dictionary. The default is empty then, whatever __init__ sets.
     bool known_default() const;
 };
+
+// What Godot's property lists have for the fields, with the headings between them.
+std::vector<godot::PropertyInfo> properties(const std::vector<Field> &fields);
 
 struct Method {
     int index;

@@ -1,0 +1,87 @@
+# Closer to GDScript: design and plan
+
+**Goal:** close the gaps between Mojo scripts and GDScript that a game would notice.
+**Asked for:** "write up the other gaps and fix them" (Eric, 2026-12-31).
+**Rules:** as in `2026-12-31-gojo-whole-games.md`: tests first, tick only what is done and checked, stop
+after each part for Eric to try it, commit only when Eric says so, never touch `example/`.
+
+## What was tried first (Mojo 1.3.0)
+
+| Idea | Result |
+|---|---|
+| Decorators on fields, `@export_range(0, 10)` | error: decorators not supported on this statement |
+| The same in a comment | compiles, and editors such as Neovim have no complaint |
+| `async def` and `await` | compiles with a warning: experimental, unstable, not for production |
+| A struct that extends a struct | error: structs only conform to traits |
+| A trait with a `var` | error: traits do not support 'var' fields |
+
+## Part 1: Inspector options and global classes
+
+Options are comments above a field, with GDScript's names, or at the end of its line:
+
+```mojo
+# @global_class
+# @icon("res://enemy.svg")
+struct Enemy(Script):
+    var node: Node2D
+
+    # @export_group("Movement")
+    # @export_range(0, 500, 10, "suffix:px/s")
+    var speed: Float64
+
+    var kind: Int  # @export_enum("Walker", "Flyer")
+```
+
+- Fields: `export_range`, `export_enum`, `export_flags`, `export_flags_2d_physics` and the other layer
+  names, `export_file`, `export_dir`, `export_global_file`, `export_global_dir`, `export_multiline`,
+  `export_placeholder`, `export_exp_easing`, `export_color_no_alpha`, `export_storage`.
+  On a `List` they are for what is in it.
+- Headings: `export_category`, `export_group`, `export_subgroup`.
+- A misspelt option, or one that doesn't suit the field's type, is a warning at its line. The build goes on.
+- The editor reads these from the file, so they need no build. The game doesn't need them.
+- `@global_class` puts a script in Add Node or New Resource under its struct's name. It is opt-in, as in
+  C#, because two global classes can't share a name. A field for such a script (`EnemyNode`) then takes only that script.
+
+- [x] Task 1: Read options from the code, with warnings
+- [x] Task 2: Show them in the Inspector, also for tool scripts
+- [x] Task 3: `@global_class` and `@icon`
+- [ ] Eric tries it
+
+## Part 2: Callbacks and waiting
+
+- Every method that Godot lets a script override on the script's kind of node, by its name without `_`:
+  `shortcut_input`, `integrate_forces` on a RigidBody2D, `get_drag_data` on a Control and so on. Gojo takes
+  the list and the types from `extension_api.json`. Today such a method only runs if someone calls it.
+  - Risk: a name that a script uses for its own method now may be one of these. Only an exact match of types counts; otherwise Gojo warns and doesn't connect it.
+- `notification(what: Int)`.
+- `Godot.after(seconds, self.node, "method")` instead of `await`. Real waiting inside a method isn't safe:
+  besides Mojo's own warning, Mojo may assume that nothing else changes `self` until the method returns,
+  and a save would swap the code while the method is half done.
+
+- [ ] Task 4: Overridable methods
+- [ ] Task 5: `notification`
+- [ ] Task 6: `Godot.after`
+- [ ] Eric tries it
+
+## Part 3: Multiplayer
+
+`# @rpc("any_peer", "call_local", "reliable")` above a method, with GDScript's words. Called with Godot's
+own `self.node.rpc("method", ...)`.
+
+- [ ] Task 7: `@rpc`, tested with two running games
+- [ ] Eric tries it
+
+## Part 4: Breakpoints
+
+Godot's debugger asks a language to stop itself, so compiled code has to check at each line. Gojo would add
+those checks to its own copy of the code, only in builds for running from the editor, never in exports.
+
+- [ ] Task 8: Experiment first: what the checks cost in speed, and whether errors keep their line numbers. **Stop and ask Eric if a loop gets more than 10% slower.**
+- [ ] Task 9: Stop at breakpoints, step, and show the script's fields and which methods are running. Local variables probably won't be visible.
+- [ ] Eric tries it
+
+## Not planned
+
+- **Inheritance.** Mojo has none. Shared code goes in a struct used as a field, or in a trait's methods.
+- **Going on after a crash** such as reading past the end of a list. Mojo ends the program itself.
+- **Web:** Mojo can't build for it. **Windows, Linux, phones:** possible, but a project of its own.

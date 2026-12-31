@@ -81,10 +81,14 @@ project tools
 cp -R tests/fixtures/tools/. build/projects/tools/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/tools_driver/plugin.cfg")\n' >> build/projects/tools/project.godot
 printf '\n[autoload]\n\nPlain="*res://scripts/plain.mojo"\n' >> build/projects/tools/project.godot
+project options
+cp -R tests/fixtures/options/. build/projects/options/
+printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/options_driver/plugin.cfg")\n' >> build/projects/options/project.godot
 mkdir -p build/projects/crash
 cp -R tests/fixtures/crash/. build/projects/crash/
 compile build/projects/tools & pids="$pids $!"
 compile build/projects/stale & pids="$pids $!"
+compile build/projects/options & pids="$pids $!"
 compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
 compile build/projects/callbacks & pids="$pids $!"
@@ -134,6 +138,7 @@ godot_test pong --fixed-fps 60 & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/stale --editor & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/broken --editor & pids="$pids $!"
+python3 tests/godot/run.py 60 build/projects/options --editor & pids="$pids $!"
 finish || others=failed
 # This one measures time, so it waits for the tests that compile.
 python3 tests/godot/slice.py build/projects/slice & pids="$long $!"

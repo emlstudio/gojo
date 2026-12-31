@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy.mojo" id="1"]
+[ext_resource type="Script" path="res://scripts/turret.mojo" id="2"]
+
+[node name="Enemy" type="Node2D"]
+script = ExtResource("1")
+speed = 40.0
+stored = 9
+
+[node name="Turret" type="Node2D" parent="."]
+script = ExtResource("2")
+kind = 1

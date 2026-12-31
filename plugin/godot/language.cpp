@@ -93,6 +93,19 @@ String GojoLanguage::make_handler(const String &name, const PackedStringArray &a
     return indent + signature + "):\n" + indent + indent + "pass\n";
 }
 
+Dictionary GojoLanguage::_get_global_class_name(const String &path) const {
+    ScriptHead head = script_head(FileAccess::get_file_as_string(path).utf8().get_data());
+    Dictionary found;
+    if (head.global) {
+        found["name"] = String::utf8(head.name.c_str());
+        found["base_type"] = String::utf8(head.base.c_str());
+        found["icon_path"] = String::utf8(head.icon.c_str());
+        found["is_abstract"] = false;
+        found["is_tool"] = head.tool;
+    }
+    return found;
+}
+
 int32_t GojoLanguage::find_function(const String &name, const String &code) {
     Api api;
     read_api(api, code.utf8().get_data());

@@ -32,16 +32,16 @@ static GDExtensionBool get_func(GDExtensionScriptInstanceDataPtr p, GDExtensionC
 }
 
 static const GDExtensionPropertyInfo *get_property_list(GDExtensionScriptInstanceDataPtr p, uint32_t *count) {
-    std::vector<Field> fields = self(p)->info ? self(p)->script->fields() : std::vector<Field>();
-    *count = uint32_t(fields.size());
+    std::vector<PropertyInfo> all = self(p)->info ? properties(self(p)->script->fields()) : std::vector<PropertyInfo>();
+    *count = uint32_t(all.size());
     if (*count == 0) {
         return nullptr;
     }
     auto *list = new GDExtensionPropertyInfo[*count];
     for (uint32_t i = 0; i < *count; i++) {
-        const Field &f = fields[i];
-        list[i] = { GDExtensionVariantType(f.type.type), (new StringName(f.name))->_native_ptr(), (new StringName(f.type.class_name))->_native_ptr(), uint32_t(f.type.hint()),
-            (new String(f.type.hint_string()))->_native_ptr(), f.usage() };
+        const PropertyInfo &f = all[i];
+        list[i] = { GDExtensionVariantType(f.type), (new StringName(f.name))->_native_ptr(), (new StringName(f.class_name))->_native_ptr(), f.hint,
+            (new String(f.hint_string))->_native_ptr(), f.usage };
     }
     return list;
 }

@@ -219,3 +219,66 @@ TEST_CASE("a comment after a signal isn't part of its type") {
     REQUIRE(found.size() == 1);
     CHECK(found[0].types == std::vector<std::string>{ "Int" });
 }
+
+static std::vector<ScriptField> options_of(const std::string &body, std::vector<Diagnostic> &warnings) {
+    return script_fields("from godot import *\n\nstruct A(Script):\n    var node: Node2D\n" + body, &warnings);
+}
+
+TEST_CASE("comments above a field or behind it say how the Inspector shows it") {
+    std::vector<Diagnostic> warnings;
+    auto fields = options_of("\n    # @export_category(\"Enemy\")\n    # @export_group(\"Movement\")\n\n    # How fast.\n    # @export_range(0, 500, 10, \"suffix:px/s\")\n    var speed: Float64\n"
+                             "    var kind: String  # @export_enum(\"Walker\", \"Flyer (big)\")\n    # @export_file(\"*.png\", \"*.jpg\")\n    var all: List[String]\n"
+                             "    # @export_storage\n    var kept: Int\n    # @export\n    var plain: Int  # @ home\n", warnings);
+    CHECK(warnings.empty());
+    REQUIRE(fields.size() == 5);
+    REQUIRE(fields[0].headings.size() == 2);
+    CHECK(fields[0].headings[0].usage == 128);
+    CHECK(fields[0].headings[0].name == "Enemy");
+    CHECK(fields[0].headings[1].usage == 64);
+    CHECK(fields[0].hint == 1);
+    CHECK(fields[0].hint_string == "0,500,10,suffix:px/s");
+    CHECK(fields[1].hint == 2);
+    CHECK(fields[1].hint_string == "Walker,Flyer (big)");
+    CHECK(fields[1].headings.empty());
+    CHECK(fields[2].hint == 13);
+    CHECK(fields[2].hint_string == "*.png,*.jpg");
+    CHECK(fields[3].storage);
+    CHECK(fields[4].hint == 0);
+}
+
+TEST_CASE("an option that can't work is a warning at its line") {
+    std::vector<Diagnostic> warnings;
+    auto fields = options_of("    # @export_rnage(0, 1)\n    var a: Int\n    # @export_range(0, 1)\n    var b: String\n    # @export_range(0)\n    var c: Int\n"
+                             "    # @export_enum(\"X\")\n\n    def ready(mut self):\n        pass\n    # @export_range(low, 9)\n    var d: Int\n", warnings);
+    REQUIRE(warnings.size() == 5);
+    CHECK(warnings[0].line == 5);
+    CHECK(warnings[0].message.find("export_rnage") != std::string::npos);
+    CHECK(warnings[1].line == 7);
+    CHECK(warnings[1].message.find("Int or Float64") != std::string::npos);
+    CHECK(warnings[2].line == 9);
+    CHECK(warnings[3].line == 15);
+    CHECK(warnings[4].line == 11);
+    for (const Diagnostic &w : warnings) {
+        CHECK(w.warning);
+    }
+    for (const ScriptField &f : fields) {
+        CHECK(f.hint == 0);
+    }
+    Stage stage = make_stage({ { "a.mojo", "struct A(Script):\n    var node: Node2D\n    # @export_range(0, 1)\n    var b: String\n" } }, { "Node2D" });
+    REQUIRE(stage.errors.size() == 1);
+    CHECK(stage.errors[0].path == "a.mojo");
+}
+
+TEST_CASE("a script can be a global class") {
+    ScriptHead head = script_head("from godot import *\n\n# @global_class\n# @icon(\"res://a.svg\")\nstruct Enemy(ToolScript):\n    var node: Area2D  # it\n");
+    CHECK(head.name == "Enemy");
+    CHECK(head.base == "Area2D");
+    CHECK(head.icon == "res://a.svg");
+    CHECK(head.global);
+    CHECK(head.tool);
+    CHECK_FALSE(script_head("struct Enemy(Script):\n    var node: Area2D\n").global);
+    CHECK(script_head("struct Enemy:\n    var x: Int\n").name.empty());
+    std::string text = "# @global_class\nstruct Enemy(Script):\n    var node: Node2D\n";
+    Stage stage = make_stage({ { "a.mojo", text }, { "b.mojo", text } }, { "Node2D" });
+    CHECK(std::any_of(stage.errors.begin(), stage.errors.end(), [](const Diagnostic &d) { return d.path == "b.mojo" && d.warning && d.message.find("global class") != std::string::npos; }));
+}

@@ -40,6 +40,12 @@ struct Player(Script):
 - Fields of type `Bool`, `Int`, `Float64`, `String`, `Dictionary` and Godot's own values, such as
   `Vector2` and `Color`, appear in the Inspector. So do fields for nodes and resources, such as `Label`,
   `Texture2D` and `PackedScene`: drag one in. So does a `List` of any of these.
+- Comments above a field, or at the end of its line, say how the Inspector shows it, with GDScript's
+  names: `# @export_range(0, 100, 5)`, `# @export_enum("Walker", "Flyer")`, `# @export_file("*.png")`,
+  `# @export_multiline`, and `# @export_group("Movement")` for a heading. On a `List` they are for what is
+  in it. A mistake in one is a warning. Every field is shown without any, except those that start with `_`.
+- `# @global_class` above the struct puts the script in Add Node, or in New Resource if its `node` is a
+  `Resource`, and `# @icon("res://enemy.svg")` gives it an icon there.
 - `Godot.print(...)` writes to Godot's Output panel. Mojo's own `print` only reaches the terminal.
 - Scripts import each other from the package `game`: `from game.scripts.player import Player`.
 - File and folder names must be valid Mojo names: `sea_gull.mojo`, not `sea-gull.mojo`.

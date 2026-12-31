@@ -1,5 +1,6 @@
 #pragma once
 #include "description.h"
+#include "options.h"
 
 #include <godot_cpp/classes/script_extension.hpp>
 #include <godot_cpp/classes/script_language.hpp>
@@ -41,7 +42,7 @@ public:
     void _placeholder_erased(void *placeholder) override;
     bool _can_instantiate() const override;
     godot::Ref<godot::Script> _get_base_script() const override { return {}; }
-    godot::StringName _get_global_name() const override { return {}; }
+    godot::StringName _get_global_name() const override;
     bool _inherits_script(const godot::Ref<godot::Script> &script) const override { return false; }
     godot::StringName _get_instance_base_type() const override;
     void *_instance_create(godot::Object *object) const override;
@@ -53,7 +54,7 @@ public:
     godot::Error _reload(bool keep_state) override { return godot::OK; }
     godot::StringName _get_doc_class_name() const override { return {}; }
     godot::TypedArray<godot::Dictionary> _get_documentation() const override { return {}; }
-    godot::String _get_class_icon_path() const override { return {}; }
+    godot::String _get_class_icon_path() const override;
     bool _has_method(const godot::StringName &method) const override;
     bool _has_static_method(const godot::StringName &method) const override { return false; }
     godot::Dictionary _get_method_info(const godot::StringName &method) const override;
@@ -84,7 +85,10 @@ private:
     mutable std::unordered_map<void *, uint64_t> placeholders;  // this script on nodes in the editor, and the nodes' IDs
     godot::String source;
 
-    // The fields in the file, read again when it changes.
+    // What is in the file, read again when it changes.
+    void read_file() const;
+    ScriptHead written_head() const;
+    mutable ScriptHead head;
     mutable std::mutex written_lock;
     mutable std::vector<Field> written;
     mutable std::filesystem::file_time_type written_at;

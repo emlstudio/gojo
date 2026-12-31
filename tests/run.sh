@@ -111,6 +111,10 @@ printf 1 > $reload/current
 # The stale project's script gains fields that its build doesn't have.
 printf '    var label: Label\n    var labels: List[Label]\n    var power: Int\n    var words: List[String]\n' >> build/projects/stale/scripts/keeper.mojo
 cp -R build/projects/attach build/projects/slice
+cp tests/fixtures/broken/scripts/painter.mojo build/projects/stale/scripts/
+cp -R build/projects/stale build/projects/broken
+cp tests/fixtures/broken/scripts/*.mojo build/projects/broken/scripts/
+touch build/projects/broken/broken
 cp -R build/projects/tools build/projects/crashed
 rm -rf build/projects/slice/.godot/gojo
 
@@ -129,6 +133,7 @@ done
 godot_test pong --fixed-fps 60 & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/stale --editor & pids="$pids $!"
+python3 tests/godot/run.py 60 build/projects/broken --editor & pids="$pids $!"
 finish || others=failed
 # This one measures time, so it waits for the tests that compile.
 python3 tests/godot/slice.py build/projects/slice & pids="$long $!"

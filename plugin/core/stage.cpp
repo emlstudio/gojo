@@ -285,6 +285,23 @@ static std::string entry_file(const std::vector<Entry> &scripts, const Handles &
     return out + call_function(scripts);
 }
 
+std::vector<ScriptField> script_fields(const std::string &text) {
+    Api api;
+    read_api(api, text);
+    std::vector<ScriptField> fields;
+    for (const auto &[name, type] : api.types) {
+        if (std::none_of(type.bases.begin(), type.bases.end(), [](const std::string &base) { return base == "Script" || base == "ToolScript"; })) {
+            continue;
+        }
+        for (const Member &m : type.members) {
+            if (m.kind == Member::Field && m.name != "node" && m.type.rfind("Signal[", 0) != 0) {
+                fields.push_back({ m.name, m.type });
+            }
+        }
+    }
+    return fields;
+}
+
 std::string script_template(const std::string &class_name, const std::string &base) {
     return "from godot import *\n\n\nstruct " + class_name + "(Script):\n    var node: " + base +
             "\n\n    def ready(mut self):\n        pass\n\n    def process(mut self, delta: Float64):\n        pass\n";

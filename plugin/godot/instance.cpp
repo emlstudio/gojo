@@ -12,6 +12,8 @@
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <algorithm>
+
 using namespace godot;
 
 namespace gojo {
@@ -30,15 +32,15 @@ static GDExtensionBool get_func(GDExtensionScriptInstanceDataPtr p, GDExtensionC
 }
 
 static const GDExtensionPropertyInfo *get_property_list(GDExtensionScriptInstanceDataPtr p, uint32_t *count) {
-    const ScriptInfo *info = self(p)->info;
-    *count = info ? uint32_t(info->fields.size()) : 0;
+    std::vector<Field> fields = self(p)->info ? self(p)->script->fields() : std::vector<Field>();
+    *count = uint32_t(fields.size());
     if (*count == 0) {
         return nullptr;
     }
     auto *list = new GDExtensionPropertyInfo[*count];
     for (uint32_t i = 0; i < *count; i++) {
-        const Field &f = info->fields[i];
-        list[i] = { GDExtensionVariantType(f.type.type), f.name._native_ptr(), (new StringName(f.type.class_name))->_native_ptr(), uint32_t(f.type.hint()),
+        const Field &f = fields[i];
+        list[i] = { GDExtensionVariantType(f.type.type), (new StringName(f.name))->_native_ptr(), (new StringName(f.type.class_name))->_native_ptr(), uint32_t(f.type.hint()),
             (new String(f.type.hint_string()))->_native_ptr(), f.usage() };
     }
     return list;
@@ -46,6 +48,7 @@ static const GDExtensionPropertyInfo *get_property_list(GDExtensionScriptInstanc
 
 static void free_property_list(GDExtensionScriptInstanceDataPtr, const GDExtensionPropertyInfo *list, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
+        delete static_cast<StringName *>(list[i].name);
         delete static_cast<StringName *>(list[i].class_name);
         delete static_cast<String *>(list[i].hint_string);
     }
@@ -58,7 +61,7 @@ static void get_property_state(GDExtensionScriptInstanceDataPtr p, GDExtensionSc
     if (!self(p)->info) {
         return;
     }
-    for (const Field &f : self(p)->info->fields) {
+    for (const Field &f : self(p)->script->fields()) {
         Variant value;
         if (!f.hidden && self(p)->get(f.name, value)) {
             add(f.name._native_ptr(), value._native_ptr(), userdata);
@@ -208,10 +211,14 @@ void GojoInstance::start() {
     for (const Field &field : info->fields) {
         auto value = kept.find(field.name);
         if (value != kept.end()) {
-            set(field.name, value->second);
+            Variant keep = value->second;
+            kept.erase(value);
+            set(field.name, keep);
         }
     }
-    kept.clear();
+    if (!Engine::get_singleton()->is_editor_hint()) {  // where the rest may be for fields that aren't built yet
+        kept.clear();
+    }
 }
 
 void GojoInstance::catch_up() {
@@ -226,7 +233,14 @@ void GojoInstance::catch_up() {
         tell_callbacks();
     } else if (data && node && node->is_node_ready()) {
         tell_callbacks();
-        ready();
+        uint64_t id = node->get_instance_id();
+        if (const Method *enter = node->is_inside_tree() ? info->find_method("enter_tree") : nullptr) {
+            call_method(*enter, {});
+        }
+        node = Object::cast_to<Node>(ObjectDB::get_instance(id));
+        if (node && on(node) == this && data) {  // it may have freed the node, or taken itself off
+            ready();
+        }
     }
 }
 
@@ -303,7 +317,11 @@ bool GojoInstance::set(const StringName &name, const Variant &value) {
     }
     const Field *field = info->find(name);
     if (!field) {
-        return false;
+        if (!script->waits_for_build(name)) {
+            return false;
+        }
+        kept[name] = value;
+        return true;
     }
     Variant wanted;
     if (!convert(value, field->type, wanted)) {
@@ -333,6 +351,11 @@ void GojoInstance::store(const Field &field, const Variant &value) {
 
 bool GojoInstance::get(const StringName &name, Variant &value) const {
     const Field *field = data ? info->find(name) : nullptr;
+    if (data && !field) {
+        auto waits = kept.find(name);
+        value = waits == kept.end() ? Variant() : waits->second;
+        return script->waits_for_build(name);
+    }
     GojoValue v{};
     if (!field || !ScriptHost::get()->current_library()->get(info->index, data, field->index, &v)) {
         return false;
@@ -422,9 +445,18 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
     Frame frame{ this, frames };
     frames = &frame;
     Variant result = invoke(library, index, object, method, args);
+    // What was called in the meantime always ends, but these calls may cause more, and so on.
+    static const size_t MOST = 100000;
+    size_t left = waiting.size() + MOST;
     while (!gone && !waiting.empty()) {
         WaitingCall next = std::move(waiting.front());
         waiting.pop_front();
+        if (!next.sets && left-- == 0) {
+            ERR_PRINT(vformat("res://%s keeps setting off its own %s, so Gojo stopped it after %d times", info->path, next.method, int64_t(MOST)));
+            waiting.erase(std::remove_if(waiting.begin(), waiting.end(), [](const WaitingCall &call) { return !call.sets; }), waiting.end());
+            left = MOST;
+            continue;
+        }
         if (next.sets) {
             store(*info->find(next.method), next.args[0]);
         } else if (const Method *m = info->find_method(next.method)) {

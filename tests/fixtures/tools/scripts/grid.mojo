@@ -13,6 +13,9 @@ struct Grid(ToolScript):
         self.friend = Node2D()
         self._frames = 0
 
+    def enter_tree(mut self):
+        self.node.set_meta("entered", String(self.node.get_meta("entered", "").get[String]().or_else(""), "enter " if not self.node.has_meta("readied") else "late "))
+
     def ready(mut self):
         self.node.set_meta("readied", self.node.get_meta("readied", 0).get[Int]().or_else(0) + 1)
         self.node.set_meta("in_editor", Engine.is_editor_hint())

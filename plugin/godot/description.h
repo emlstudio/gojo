@@ -13,6 +13,7 @@ struct Field {
     GojoType type;
     godot::Variant default_value;
     bool hidden;
+    bool built = true;  // or else only the script's text has it, and nobody knows its default yet, which is null then
 
     // How Godot shows and saves it.
     uint32_t usage() const;

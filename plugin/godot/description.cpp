@@ -16,7 +16,8 @@ uint32_t Field::usage() const {
 }
 
 Variant Field::own_default() const {
-    return type.type == Variant::ARRAY ? Variant(Array(default_value).duplicate(true))
+    return !built ? Variant()
+            : type.type == Variant::ARRAY ? Variant(Array(default_value).duplicate(true))
             : type.type == Variant::DICTIONARY ? Variant(Dictionary(default_value).duplicate(true))
                                                : default_value;
 }

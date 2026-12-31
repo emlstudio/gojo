@@ -33,6 +33,14 @@ func _initialize() -> void:
 	speaker.connect("scored", func(_n): print("EXPECT_ERROR count was called while res://scripts/speaker.mojo was busy"); check(speaker.call("count") == 0, "a result can't wait"), CONNECT_ONE_SHOT)
 	check(speaker.call("count") == 7, "a call that needn't wait gives its result")
 
+	var looper := add("res://scripts/looper.mojo", root)
+	print("EXPECT_ERROR res://scripts/looper.mojo keeps setting off its own on_again")
+	looper.call("begin")
+	check(looper.get("rounds") > 1000, "a script that sets itself off without end is stopped: %s" % looper.get("rounds"))
+	looper.call("many")
+	check(looper.get("sent") == 150000, "but many calls that do end all happen: %s" % looper.get("sent"))
+	looper.free()
+
 	var wired: Node = load("res://wired.tscn").instantiate()
 	root.add_child(wired)
 	check(wired.get("seen") == 1, "a connection saved in a scene works")

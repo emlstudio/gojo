@@ -1,13 +1,22 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/keeper.mojo" id="1"]
+[ext_resource type="Script" path="res://scripts/painter.mojo" id="2"]
 
-[node name="Keeper" type="Node2D" node_paths=PackedStringArray("label", "labels")]
+[node name="Keeper" type="Node2D" node_paths=PackedStringArray("label", "labels", "painter")]
 script = ExtResource("1")
 speed = 4.0
 label = NodePath("Title")
 labels = [NodePath("Title")]
 power = 7
+lives = 0
+painter = NodePath("Painter")
 words = Array[String](["a"])
 
 [node name="Title" type="Label" parent="."]
+
+[node name="Painter" type="Node2D" parent="." node_paths=PackedStringArray("onto")]
+script = ExtResource("2")
+size = 3
+tint = Color(1, 0, 0, 1)
+onto = [NodePath("../Title")]

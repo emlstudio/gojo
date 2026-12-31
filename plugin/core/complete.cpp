@@ -168,6 +168,7 @@ static Member read_def(string_view text) {
 }
 
 static Member read_field(string_view text, Member::Kind kind) {
+    text = text.substr(0, text.find('#'));  // a comment, or text in a default, which isn't needed
     Member m;
     m.kind = kind;
     m.name = string(text.substr(0, word_end(text, 0)));

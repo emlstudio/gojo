@@ -3,9 +3,13 @@
 #include "host.h"
 #include "instance.h"
 #include "language.h"
+#include "stage.h"
 
+#include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/godot.hpp>
 
 #include <algorithm>
@@ -24,6 +28,56 @@ const ScriptInfo *GojoScript::info() const {
 }
 
 const ScriptInfo *GojoScript::runnable() const { return ScriptHost::get()->runnable(file()); }
+
+// The type of a field that isn't built, or nothing if it isn't one of Godot's.
+static GojoType written_type(const String &name) {
+    if (name.begins_with("List[")) {
+        GojoType element = written_type(name.substr(5, name.length() - 6));
+        return element.nothing() ? GojoType() : gojo_type("List[" + (element.type == Variant::OBJECT ? String(element.class_name) : name.substr(5, name.length() - 6)) + "]");
+    }
+    GojoType type = gojo_type(name);
+    if (type.type != Variant::OBJECT || ClassDBSingleton::get_singleton()->class_exists(type.class_name)) {
+        return type;
+    }
+    return name.ends_with("Node") ? gojo_type("Node") : GojoType();  // another script's, from game.nodes
+}
+
+std::vector<Field> GojoScript::fields() const {
+    const ScriptInfo *i = info();
+    std::vector<Field> all = i ? i->fields : std::vector<Field>();
+    if (!Engine::get_singleton()->is_editor_hint()) {
+        return all;
+    }
+    std::lock_guard<std::mutex> guard(written_lock);
+    String path = "res://" + file();
+    std::error_code gone;
+    auto changed = std::filesystem::last_write_time(ProjectSettings::get_singleton()->globalize_path(path).utf8().get_data(), gone);
+    if (!gone && changed != written_at) {
+        written_at = changed;
+        written.clear();
+        for (const ScriptField &field : script_fields(FileAccess::get_file_as_string(path).utf8().get_data())) {
+            GojoType type = written_type(String::utf8(field.type.c_str()));
+            if (!type.nothing()) {
+                String name = String::utf8(field.name.c_str());
+                written.push_back({ -1, StringName(name), type, Variant(), name.begins_with("_"), false });
+            }
+        }
+    }
+    for (const Field &field : written) {
+        if (std::none_of(all.begin(), all.end(), [&](const Field &built) { return built.name == field.name; })) {
+            all.push_back(field);
+        }
+    }
+    return all;
+}
+
+bool GojoScript::waits_for_build(const StringName &field) const {
+    if (!Engine::get_singleton()->is_editor_hint()) {
+        return false;
+    }
+    std::vector<Field> all = fields();
+    return std::any_of(all.begin(), all.end(), [&](const Field &f) { return !f.built && f.name == field; });
+}
 
 // The editor runs only tool scripts, and uses placeholders for the others.
 bool GojoScript::_can_instantiate() const { return !Engine::get_singleton()->is_editor_hint() || runnable(); }
@@ -93,7 +147,7 @@ void GojoScript::reattach() {
         if (!owner || !info || !GojoInstance::fits(info, owner)) {
             return true;
         }
-        for (const Field &field : info->fields) {
+        for (const Field &field : node.script->fields()) {
             Variant value = owner->get(field.name);
             if (value != field.default_value) {  // or else what __init__ makes would be replaced by what the description knows of it
                 node.values[field.name] = value;
@@ -129,13 +183,13 @@ void GojoScript::_placeholder_erased(void *placeholder) {
 }
 
 void GojoScript::update(void *placeholder) const {
-    const ScriptInfo *i = info();
-    if (!i) {
+    std::vector<Field> all = fields();
+    if (all.empty() && !info()) {
         return;
     }
     Array properties = _get_script_property_list();
     Dictionary values;
-    for (const Field &f : i->fields) {
+    for (const Field &f : all) {
         values[f.name] = f.own_default();
     }
     gdextension_interface::placeholder_script_instance_update(placeholder, properties._native_ptr(), values._native_ptr());
@@ -209,29 +263,30 @@ int32_t GojoScript::_get_member_line(const StringName &member) const { return Go
 ScriptLanguage *GojoScript::_get_language() const { return GojoLanguage::get(); }
 
 bool GojoScript::_has_property_default_value(const StringName &property) const {
-    const ScriptInfo *i = info();
-    return i && i->find(property);
+    std::vector<Field> all = fields();
+    return std::any_of(all.begin(), all.end(), [&](const Field &f) { return f.name == property; });
 }
 
 Variant GojoScript::_get_property_default_value(const StringName &property) const {
-    const ScriptInfo *i = info();
-    const Field *field = i ? i->find(property) : nullptr;
-    return field ? field->own_default() : Variant();
+    for (const Field &field : fields()) {
+        if (field.name == property) {
+            return field.own_default();
+        }
+    }
+    return Variant();
 }
 
 TypedArray<Dictionary> GojoScript::_get_script_property_list() const {
     TypedArray<Dictionary> list;
-    if (const ScriptInfo *i = info()) {
-        for (const Field &f : i->fields) {
-            Dictionary d;
-            d["name"] = f.name;
-            d["type"] = f.type.type;
-            d["class_name"] = f.type.class_name;
-            d["hint"] = f.type.hint();
-            d["hint_string"] = f.type.hint_string();
-            d["usage"] = f.usage();
-            list.push_back(d);
-        }
+    for (const Field &f : fields()) {
+        Dictionary d;
+        d["name"] = f.name;
+        d["type"] = f.type.type;
+        d["class_name"] = f.type.class_name;
+        d["hint"] = f.type.hint();
+        d["hint_string"] = f.type.hint_string();
+        d["usage"] = f.usage();
+        list.push_back(d);
     }
     return list;
 }

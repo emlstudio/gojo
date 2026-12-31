@@ -200,3 +200,22 @@ TEST_CASE("tool scripts get an entry file of their own") {
     CHECK(tools.find("s.draw()") != std::string::npos);
     CHECK(make_stage({ { "a/player.mojo", PLAYER } }, { "Node2D" }).files.count("tools_entry.mojo") == 0);
 }
+
+TEST_CASE("a script's fields are read from code that may not build") {
+    auto fields = script_fields("from godot import *\n\nstruct Other:\n    var x: Int\n\nstruct A(ToolScript):\n    \"\"\"var no: Int\"\"\"\n    var node: Node2D\n"
+                                "    var speed: Float64  # fast\n    var all: List[List[Label]]\n    var hit: Signal[Int]\n    var _own: Dictionary\n\n"
+                                "    def ready(mut self):\n        var inside: Int = nope(\n");
+    REQUIRE(fields.size() == 3);
+    CHECK(fields[0].name == "speed");
+    CHECK(fields[0].type == "Float64");
+    CHECK(fields[1].type == "List[List[Label]]");
+    CHECK(fields[2].name == "_own");
+    CHECK(script_fields("struct A:\n    var x: Int\n").empty());
+}
+
+TEST_CASE("a comment after a signal isn't part of its type") {
+    std::vector<Diagnostic> warnings;
+    auto found = script_signals("struct A(Script):\n    var node: Node2D\n    var hit: Signal[Int]  # how hard = 1\n", "A", { "Node2D" }, warnings);
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].types == std::vector<std::string>{ "Int" });
+}

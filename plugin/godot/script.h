@@ -4,6 +4,8 @@
 #include <godot_cpp/classes/script_extension.hpp>
 #include <godot_cpp/classes/script_language.hpp>
 
+#include <filesystem>
+#include <mutex>
 #include <unordered_map>
 
 namespace gojo {
@@ -27,6 +29,11 @@ public:
 
     // This script in the newest build, or null.
     const ScriptInfo *info() const;
+    // Its fields in the newest build and, in the editor, those that its file has gained since. While the
+    // scripts have errors these can't be built, but a scene may already have values for them.
+    std::vector<Field> fields() const;
+    // Whether it is one of the fields that only the file has.
+    bool waits_for_build(const godot::StringName &field) const;
     // The same, but null if this process can't run it: in the editor only tool scripts run.
     const ScriptInfo *runnable() const;
 
@@ -76,6 +83,11 @@ private:
 
     mutable std::unordered_map<void *, uint64_t> placeholders;  // this script on nodes in the editor, and the nodes' IDs
     godot::String source;
+
+    // The fields in the file, read again when it changes.
+    mutable std::mutex written_lock;
+    mutable std::vector<Field> written;
+    mutable std::filesystem::file_time_type written_at;
 };
 
 }  // namespace gojo

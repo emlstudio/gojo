@@ -43,6 +43,7 @@ func works() -> void:
 	var friend := grid.get_node("../Friend")
 	check(await until(func(): return frames() > 2), "a tool script's process runs in the editor")
 	check(grid.get_meta("readied", 0) == 1 and grid.get_meta("in_editor", false), "and its ready, once: %s" % grid.get_meta("readied", 0))
+	check(grid.get_meta("entered", "") == "enter ", "after its enter_tree, once: %s" % grid.get_meta("entered", ""))
 	check(grid.get_meta("drawn", 0) == 4, "and its draw, with the scene's value: %s" % grid.get_meta("drawn", 0))
 	check(not plain.has_meta("readied") and not plain.has_meta("speed"), "an ordinary script doesn't")
 	check(grid.get("size") == 4 and grid.get("friend") == friend, "its fields have their values: %s %s" % [grid.get("size"), grid.get("friend")])
@@ -57,6 +58,7 @@ func works() -> void:
 	grid.get_parent().add_child(fresh)
 	fresh.set_script(load(GRID))
 	check(await until(func(): return fresh.get_meta("frames", 0) > 2 and fresh.get_meta("readied", 0) == 1), "a script that is there already starts on a node it is given to: %s" % fresh.get_meta("frames", 0))
+	check(fresh.get_meta("entered", "") == "enter ", "with its enter_tree first: %s" % fresh.get_meta("entered", ""))
 	fresh.free()
 
 	grid.set("size", 7)
@@ -78,10 +80,10 @@ func works() -> void:
 	var told := [0]
 	grid.property_list_changed.connect(func(): told[0] += 1)
 	save(GRID, good.replace("    var _frames: Int\n", "    var _frames: Int\n    var extra: Int\n").replace("        self._frames = 0\n", "        self._frames = 0\n        self.extra = 5\n"))
-	check(await until(func(): return "extra" in shown(grid)), "a new field appears: %s" % [shown(grid)])
+	check(await until(func(): return grid.get("extra") == 5 and "extra" in shown(grid)), "a new field appears: %s" % [shown(grid)])
 	check(told[0] > 0 and grid.get("extra") == 5, "and the Inspector is told")
 
-	print("EXPECT_ERROR res://scripts/grid.mojo:29:5: use of unknown declaration 'nope'")
+	print("EXPECT_ERROR res://scripts/grid.mojo:32:5: use of unknown declaration 'nope'")
 	save(GRID, good + "\ndef unused():\n    nope()\n")
 	check(await until(func(): return not errors().is_empty()), "a save that doesn't build is reported")
 	before = frames()

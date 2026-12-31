@@ -92,8 +92,30 @@ those checks to its own copy of the code, only in builds for running from the ed
 - [x] Task 9: Stop at breakpoints, step, and show the script's fields and which methods are running. Local variables probably won't be visible.
 - [ ] Eric tries it
 
+## Part 5: Gaps found on the way
+
+Recorded for later, at Eric's request. Nothing here has been started, and each needs a short experiment
+before it is promised.
+
+- [ ] Task 10: Local variables in the debugger. It shows only the script's fields now.
+  To find out: whether the checks that breakpoints add can pass on local variables too, and what that costs.
+- [ ] Task 11: Autocomplete for the project's own modules. It covers Godot's classes, the script itself, the
+  other scripts' nodes and the common types of Mojo's library now.
+- [ ] Task 12: The fields of a struct of one's own in the Inspector, when a script has such a struct as a field.
+  To decide: how they are shown and saved, and what happens when the struct changes.
+- [ ] Task 13: Crashes. A serious mistake, such as reading past the end of a list, closes the game, where
+  GDScript usually logs an error and goes on. Mojo ends the program itself, so going on may not be possible.
+  To find out: whether it is, and if not, whether Gojo can at least say which script and line it was.
+- [ ] Task 14: Phones, as an experiment: one Mojo script running in the iPhone simulator, then decide.
+  Tried so far (Mojo 1.3.0): Pong's scripts compile to object files for `arm64-apple-ios16.0` and
+  `aarch64-linux-android24` without errors. Nothing has been linked or run. Besides system functions and the
+  plugin's own, they need three from Mojo's library, which comes only for the Mac here:
+  `KGEN_CompilerRT_AlignedAlloc`, `KGEN_CompilerRT_AlignedFree` and `KGEN_CompilerRT_fprintf`.
+  Still needed after that: the plugin built for phones, exporting, signing, and a test on a real phone.
+  I found no promise from Modular to support phones, so a Mojo update could break it.
+- [ ] Eric tries it
+
 ## Not planned
 
 - **Inheritance.** Mojo has none. Shared code goes in a struct used as a field, or in a trait's methods.
-- **Going on after a crash** such as reading past the end of a list. Mojo ends the program itself.
-- **Web:** Mojo can't build for it. **Windows, Linux, phones:** possible, but a project of its own.
+- **Web:** thought impossible with Mojo, but not tested. **Windows, Linux:** possible, but a project of its own.

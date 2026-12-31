@@ -25,6 +25,7 @@ describe = core_env.Program("build/gojo_describe", core + stubs + [core_env.Obje
 
 ARGUMENTS.setdefault("custom_api_file", File("extension_api.json").abspath)
 ARGUMENTS.setdefault("arch", "arm64")
+ARGUMENTS.setdefault("macos_deployment_target", "13.0")  # or else only this Mac's version; build.cpp has it too
 env = SConscript("godot-cpp/SConstruct").Clone()
 env.Append(CPPPATH=["plugin/abi", "plugin/core", "plugin/generated", "plugin/godot"], CXXFLAGS=["-fexceptions"])
 sources = [env.SharedObject("build/obj/plugin/" + os.path.basename(str(f))[:-4], f) for f in Glob("plugin/core/*.cpp") + Glob("plugin/godot/*.cpp")]

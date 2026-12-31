@@ -50,4 +50,5 @@ def main():
     print("ok: godot {}".format(" ".join(args)))
 
 
-main()
+if __name__ == "__main__":
+    main()

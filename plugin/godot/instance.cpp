@@ -5,6 +5,7 @@
 
 #include <godot_cpp/classes/canvas_item.hpp>
 #include <godot_cpp/classes/class_db_singleton.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -14,6 +15,8 @@
 using namespace godot;
 
 namespace gojo {
+
+enum { PROCESS = 1, PHYSICS_PROCESS = 2, UNHANDLED_INPUT = 4, DRAW = 8, INPUT = 16 };
 
 static GojoInstance *self(GDExtensionScriptInstanceDataPtr p) { return static_cast<GojoInstance *>(p); }
 static const StringName &name_at(GDExtensionConstStringNamePtr p) { return *static_cast<const StringName *>(p); }
@@ -118,9 +121,13 @@ static GDExtensionScriptInstanceInfo3 instance_info() {
     return i;
 }
 
-// Whether the script may be attached to this node. Logs why not.
-static bool fits(const ScriptInfo *info, Object *owner) {
-    if (ClassDBSingleton::get_singleton()->is_parent_class(owner->get_class(), info->base)) {
+bool GojoInstance::fits(const ScriptInfo *info, Object *owner) {
+    return ClassDBSingleton::get_singleton()->is_parent_class(owner->get_class(), info->base);
+}
+
+// The same, but logs why not.
+static bool check_fits(const ScriptInfo *info, Object *owner) {
+    if (GojoInstance::fits(info, owner)) {
         return true;
     }
     ERR_PRINT(vformat("%s needs a %s, but was attached to a %s", info->path, info->base, owner->get_class()));
@@ -134,8 +141,8 @@ void *GojoInstance::create(const Ref<GojoScript> &script, Object *owner) {
     ScriptHost *host = ScriptHost::get();
     if (instance->on_main_thread) {  // otherwise it starts when the node enters the scene
         host->load_current();
-        const ScriptInfo *info = script->info();
-        if (info && !fits(info, owner)) {
+        const ScriptInfo *info = script->runnable();
+        if (info && !check_fits(info, owner)) {
             delete instance;
             return nullptr;
         }
@@ -144,6 +151,10 @@ void *GojoInstance::create(const Ref<GojoScript> &script, Object *owner) {
         instance->readied = info && node && node->is_node_ready();
         instance->start();
         instance->called = instance->callbacks();  // Godot asks has_method about these itself
+        if (instance->readied && Engine::get_singleton()->is_editor_hint()) {
+            instance->late = true;  // it does start there, a moment later
+            host->has_late = true;
+        }
     }
     host->add(instance);
     static const GDExtensionScriptInstanceInfo3 functions = instance_info();
@@ -158,10 +169,15 @@ struct Frame {
 static Frame *frames = nullptr;
 
 GojoInstance *GojoInstance::on(const Object *object) {
+    if (Engine::get_singleton()->is_editor_hint()) {  // where Godot would also return its placeholders, as if they were these
+        return ScriptHost::get()->find(object);
+    }
     return static_cast<GojoInstance *>(gdextension_interface::object_get_script_instance(object->_owner, GojoLanguage::get()->_owner));
 }
 
 GojoInstance *GojoInstance::running() { return frames ? frames->instance : nullptr; }
+
+bool GojoInstance::any_running() { return frames != nullptr; }
 
 GojoInstance::~GojoInstance() {
     for (Frame *f = frames; f; f = f->before) {
@@ -179,12 +195,12 @@ GojoInstance::~GojoInstance() {
 }
 
 void GojoInstance::start() {
-    info = script->info();
+    info = script->runnable();
     if (!info) {
         ScriptHost::get()->report_absent(script->file());
         return;
     }
-    if (!fits(info, owner)) {
+    if (!check_fits(info, owner)) {
         info = nullptr;
         return;
     }
@@ -199,6 +215,9 @@ void GojoInstance::start() {
 }
 
 void GojoInstance::catch_up() {
+    if (Engine::get_singleton()->is_editor_hint()) {
+        owner->notify_property_list_changed();  // for the Inspector
+    }
     if (data) {
         check_connections();
     }
@@ -211,12 +230,29 @@ void GojoInstance::catch_up() {
     }
 }
 
+void GojoInstance::begin() {
+    late = false;
+    readied = false;
+    Node *node = Object::cast_to<Node>(owner);
+    if (node && node->is_node_ready() && !node->is_inside_tree()) {
+        node->request_ready();  // its scene is in another tab; Godot calls ready when that is opened
+        return;
+    }
+    called = 0;
+    catch_up();
+}
+
 void GojoInstance::stop() {
     if (!data) {
         return;
     }
+    bool editor = Engine::get_singleton()->is_editor_hint();
     for (const Field &field : info->fields) {
-        get(field.name, kept[field.name]);
+        Variant value;
+        // While editing, a field that has its default follows the script when that changes.
+        if (get(field.name, value) && !(editor && field.known_default() && value == field.default_value)) {
+            kept[field.name] = value;
+        }
     }
     ScriptHost::get()->current_library()->destroy(info->index, data);
     data = nullptr;
@@ -227,10 +263,8 @@ void GojoInstance::stop() {
 // then, but its _ready has to be called to give it one.
 bool GojoInstance::has_method(const StringName &method) const { return method == StringName("_ready") || (info && info->find_method(method)); }
 
-enum { PROCESS = 1, PHYSICS_PROCESS = 2, UNHANDLED_INPUT = 4, DRAW = 8 };
-
 uint8_t GojoInstance::callbacks() const {
-    static const std::pair<const char *, uint8_t> names[] = { { "process", PROCESS }, { "physics_process", PHYSICS_PROCESS }, { "unhandled_input", UNHANDLED_INPUT }, { "draw", DRAW } };
+    static const std::pair<const char *, uint8_t> names[] = { { "process", PROCESS }, { "physics_process", PHYSICS_PROCESS }, { "input", INPUT }, { "unhandled_input", UNHANDLED_INPUT }, { "draw", DRAW } };
     uint8_t found = 0;
     for (const auto &[name, bit] : names) {
         found |= info && info->find_method(name) ? bit : 0;
@@ -249,6 +283,9 @@ void GojoInstance::tell_callbacks() {
     }
     if (node && changed & PHYSICS_PROCESS) {
         node->set_physics_process(now & PHYSICS_PROCESS);
+    }
+    if (node && changed & INPUT) {
+        node->set_process_input(now & INPUT);
     }
     if (node && changed & UNHANDLED_INPUT) {
         node->set_process_unhandled_input(now & UNHANDLED_INPUT);
@@ -276,9 +313,22 @@ bool GojoInstance::set(const StringName &name, const Variant &value) {
         }
         return false;
     }
+    if (busy()) {  // Mojo relies on a method's fields staying as they are while it runs
+        waiting.push_back({ name, { wanted }, true });
+        return true;
+    }
+    store(*field, wanted);
+    return true;
+}
+
+void GojoInstance::store(const Field &field, const Variant &value) {
     CharString text;
-    GojoValue v = to_gojo(wanted, field->type, text);
-    return ScriptHost::get()->current_library()->set(info->index, data, field->index, &v);
+    GojoValue v = to_gojo(value, field.type, text);
+    ScriptHost::get()->current_library()->set(info->index, data, field.index, &v);
+    CanvasItem *item = called & DRAW ? Object::cast_to<CanvasItem>(owner) : nullptr;
+    if (item && Engine::get_singleton()->is_editor_hint()) {
+        item->queue_redraw();  // to show a change in the Inspector at once
+    }
 }
 
 bool GojoInstance::get(const StringName &name, Variant &value) const {
@@ -293,15 +343,11 @@ bool GojoInstance::get(const StringName &name, Variant &value) const {
 
 Variant GojoInstance::call(const StringName &name, const Variant **args, int64_t count, GDExtensionCallError &error) {
     error.error = GDEXTENSION_CALL_OK;
-    if (name == StringName("_ready")) {
-        if (!on_main_thread) {
-            bool loaded = ScriptHost::get()->load_current();  // which starts only the scripts marked as on this thread
-            on_main_thread = true;
-            if (loaded) {
-                start();
-                tell_callbacks();
-            }
-        }
+    bool is_ready = name == StringName("_ready");
+    if (!on_main_thread && (is_ready || name == StringName("_enter_tree"))) {
+        start_here();
+    }
+    if (is_ready) {
         if (data) {
             ready();
         }
@@ -328,6 +374,16 @@ Variant GojoInstance::call(const StringName &name, const Variant **args, int64_t
         }
     }
     return call_method(*method, values);
+}
+
+// For a node that was made on another thread: its script starts when it enters the scene.
+void GojoInstance::start_here() {
+    bool loaded = ScriptHost::get()->load_current();  // which starts only the scripts marked as on this thread
+    on_main_thread = true;
+    if (loaded) {
+        start();
+        tell_callbacks();
+    }
 }
 
 void GojoInstance::ready() {
@@ -369,7 +425,9 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
     while (!gone && !waiting.empty()) {
         WaitingCall next = std::move(waiting.front());
         waiting.pop_front();
-        if (const Method *m = info->find_method(next.method)) {
+        if (next.sets) {
+            store(*info->find(next.method), next.args[0]);
+        } else if (const Method *m = info->find_method(next.method)) {
             invoke(library, index, object, *m, next.args);
         }
     }

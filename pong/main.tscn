@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.mojo" id="1"]
 [ext_resource type="Script" path="res://scripts/paddle.mojo" id="2"]
 [ext_resource type="PackedScene" path="res://ball.tscn" id="3"]
+[ext_resource type="Script" path="res://scripts/court.mojo" id="5"]
 
 [sub_resource type="RectangleShape2D" id="4"]
 size = Vector2(16, 96)
@@ -17,6 +18,9 @@ left_score = NodePath("LeftScore")
 right_score = NodePath("RightScore")
 message = NodePath("Message")
 record = NodePath("Record")
+
+[node name="Court" type="Node2D" parent="."]
+script = ExtResource("5")
 
 [node name="Left" type="Area2D" parent="."]
 process_mode = 1

@@ -13,7 +13,7 @@ struct ScriptSource {
 
 // The project's sources arranged for the compiler: a package named `game` that mirrors
 // the project's folders, with a handle for each script in game/nodes.mojo, and an entry file
-// that exports the C interface.
+// that exports the C interface. If there are tool scripts, tools_entry.mojo does so for only those.
 struct Stage {
     std::map<std::string, std::string> files;
     std::vector<Diagnostic> errors;

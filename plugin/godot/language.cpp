@@ -65,7 +65,7 @@ Ref<Script> GojoLanguage::_make_template(const String &text, const String &class
 String GojoLanguage::fill_template(const String &text, const String &file_name, const String &base) {
     String name = file_name.to_pascal_case();
     // `from godot import *` brings in these names, so a script needs another one.
-    bool taken = name == base || name == "Script" || name == "Handle" || ClassDBSingleton::get_singleton()->class_exists(name);
+    bool taken = name == base || name == "Script" || name == "ToolScript" || name == "Handle" || ClassDBSingleton::get_singleton()->class_exists(name);
     return text.replace("_CLASS_", taken ? name + "Script" : name).replace("_BASE_", base);
 }
 

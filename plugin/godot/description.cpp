@@ -4,6 +4,8 @@
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/json.hpp>
 
+#include <set>
+
 using namespace godot;
 
 namespace gojo {
@@ -18,6 +20,12 @@ Variant Field::own_default() const {
             : type.type == Variant::DICTIONARY ? Variant(Dictionary(default_value).duplicate(true))
                                                : default_value;
 }
+
+static bool has_known_default(const GojoType &type) {
+    return type.element ? has_known_default(*type.element) : !type.any && type.type != Variant::DICTIONARY && type.type != Variant::CALLABLE;
+}
+
+bool Field::known_default() const { return has_known_default(type); }
 
 const Field *ScriptInfo::find(const StringName &field) const {
     for (const Field &f : fields) {
@@ -80,7 +88,8 @@ bool Description::load(const String &file, String &error) {
         for (int j = 0; j < methods.size(); j++) {
             Dictionary m = methods[j];
             String name = m["name"];
-            bool callback = name == "ready" || name == "process" || name == "physics_process" || name == "unhandled_input" || name == "draw";
+            static const std::set<String> callbacks = { "ready", "process", "physics_process", "input", "unhandled_input", "gui_input", "draw", "enter_tree", "exit_tree" };
+            bool callback = callbacks.count(name);
             Method method{ j, StringName(name), StringName(callback ? "_" + name : name), types_in(m), gojo_type(m["returns"]), int(m["line"]) };
             script.methods.push_back(method);
         }

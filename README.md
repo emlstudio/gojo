@@ -34,7 +34,8 @@ struct Player(Script):
 - `__init__` is optional. Without it, fields start at 0, `False`, empty text or an empty handle. Write
   one when a field should start as something else; it then has to set every field, `node` included.
 - Godot calls these methods, if a script has them: `ready`, `process(delta)`,
-  `physics_process(delta)`, `unhandled_input(event)` and `draw`. Call Godot from a script's methods,
+  `physics_process(delta)`, `input(event)`, `unhandled_input(event)`, `gui_input(event)`, `enter_tree`,
+  `exit_tree` and `draw`. Call Godot from a script's methods,
   not from `__init__`, which also runs outside the game to find the fields' defaults.
 - Fields of type `Bool`, `Int`, `Float64`, `String`, `Dictionary` and Godot's own values, such as
   `Vector2` and `Color`, appear in the Inspector. So do fields for nodes and resources, such as `Label`,
@@ -135,6 +136,31 @@ When a new build is ready, the game swaps it in between two frames. Fields of th
 keep their values, hidden ones included, and connections stay. Everything else goes back to what `__init__` sets, and
 `ready` isn't called again. If a build fails, the game keeps running the last good one.
 
+## Scripts that run in the editor
+
+Write `ToolScript` instead of `Script`, and the script also runs in the editor, on the nodes of the scene
+that is open. It is what `@tool` is in GDScript. Pong's `court.mojo` draws the line down the middle that way.
+
+```mojo
+struct Court(ToolScript):
+    var node: Node2D
+    var dash: Float64
+
+    def draw(mut self): ...
+```
+
+- A save that builds takes effect at once, and so does changing `Script` to `ToolScript` or back.
+- A field changed in the Inspector redraws the node.
+- `Engine.is_editor_hint()` is true in the editor. What a script changes there, such as a node's position,
+  is saved with the scene.
+- It can call only other `ToolScript`s: ordinary scripts don't run in the editor.
+
+**A mistake that would crash a game can crash the editor here**, for example reading past the end of a
+list. Save your work first. Each build runs `__init__` in a separate process beforehand, so a crash there is only
+an error. After any other crash, Godot opens with tool scripts off and says so. Correct the script, then
+turn them on again with **Project > Tools > Run Mojo Tool Scripts**. This also happens after Godot is forced
+to quit.
+
 ## Setup
 
 You need macOS on Apple Silicon, Godot 4.7.2 (standard build), Xcode's command line tools, and
@@ -156,8 +182,9 @@ and puts them in the app, together with the parts of Mojo that they need, so pla
 
 - Install Godot's export templates first (**Editor > Manage Export Templates**).
 - Leave **Architecture** at `universal`, which Godot's own template needs. The game still runs only on
-  Apple Silicon. Turn on **Rendering > Textures > Import ETC2 ASTC** in the project settings; the
-  export window has a button for it.
+  Apple Silicon, from macOS 13 on.
+- Turn on **Project Settings > Rendering > Textures > VRAM Compression > Import ETC2 ASTC**, which Godot
+  wants for Apple Silicon. Searching for `etc2` finds it.
 - If a script doesn't build, the export stops and says why.
 - The app contains the names of your scripts, their fields and methods, but not their source code.
 - Apple blocks downloaded apps that it hasn't checked. To give a game to others, sign and notarize it
@@ -173,14 +200,14 @@ Read it, or ask Modular, before you sell or publish a game.
 - macOS on Apple Silicon only, for the editor and for exported games.
 - No breakpoints in Godot's script editor. Autocomplete covers Godot's classes, the script itself,
   the other scripts' nodes and the common types of Mojo's library, but not your own modules.
-- No `@tool` scripts, and no other callbacks than those listed above.
+- No other callbacks than those listed above.
 - 4 of Godot's 14,863 methods are missing: `Tween.tween_await`, which takes a `Signal`, and three for
   C++ plugins, which take addresses.
-- The Inspector shows a `Dictionary` field as empty until the scene sets it, also when `__init__`
-  puts something in it.
+- The Inspector shows a `Dictionary` or `Variant` field, and a list of those, as empty until the scene
+  sets it, also when `__init__` puts something in it.
 - Call Godot from the main thread only. Nodes with scripts may be made on other threads; the script
   starts when the node enters the scene.
-- Unsafe Mojo code can still crash the game. It can't crash the editor, which never loads scripts.
+- Unsafe Mojo code can still crash the game. In the editor only a `ToolScript` can do that.
 
 ## Working on Gojo
 

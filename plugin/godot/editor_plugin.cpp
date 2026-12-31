@@ -13,6 +13,7 @@
 #include <godot_cpp/classes/script_editor.hpp>
 #include <godot_cpp/classes/script_editor_base.hpp>
 #include <godot_cpp/classes/theme.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -20,6 +21,7 @@ using namespace godot;
 namespace gojo {
 
 static GojoEditorPlugin *active = nullptr;
+static const char *RUN_TOOLS = "Run Mojo Tool Scripts";
 
 Array GojoEditorPlugin::errors_in(const String &path, const String &text) {
     Array found;
@@ -62,11 +64,16 @@ void GojoEditorPlugin::_enter_tree() {
     EditorInterface::get_singleton()->get_base_control()->connect("theme_changed", callable_mp(this, &GojoEditorPlugin::add_icon), CONNECT_DEFERRED);
     // Before Godot opens any scenes: values of fields that the newest build doesn't have would be lost.
     builder->catch_up();
+    update_tools();
     set_process(true);
 }
 
 void GojoEditorPlugin::_exit_tree() {
     active = nullptr;
+    if (offers_tools) {
+        remove_tool_menu_item(RUN_TOOLS);
+        offers_tools = false;
+    }
     remove_export_plugin(exporter);
     exporter.unref();
     if (ScriptEditor *editor = EditorInterface::get_singleton()->get_script_editor()) {
@@ -92,7 +99,38 @@ void GojoEditorPlugin::add_icon() {
     }
 }
 
-void GojoEditorPlugin::_process(double) { builder->poll(); }
+void GojoEditorPlugin::_process(double) {
+    builder->poll();
+    ScriptHost::get()->begin_late();
+    uint64_t now = Time::get_singleton()->get_ticks_msec();
+    if (now >= next_check) {
+        next_check = now + 100;
+        update_tools();
+    }
+}
+
+void GojoEditorPlugin::update_tools() {
+    ScriptHost *host = ScriptHost::get();
+    host->update_tools();
+    if (host->tools_are_off() != offers_tools) {
+        offers_tools = host->tools_are_off();
+        if (offers_tools) {
+            add_tool_menu_item(RUN_TOOLS, callable_mp(this, &GojoEditorPlugin::run_tools));
+        } else {
+            remove_tool_menu_item(RUN_TOOLS);
+        }
+    }
+}
+
+// Not while the menu is still calling this, because the item goes away.
+void GojoEditorPlugin::run_tools() { callable_mp(this, &GojoEditorPlugin::allow_tools).call_deferred(); }
+
+void GojoEditorPlugin::allow_tools() {
+    ScriptHost::get()->allow_tools();
+    update_tools();
+}
+
+String GojoEditorPlugin::loaded_library() { return ScriptHost::get()->loaded_file(); }
 
 void GojoEditorPlugin::build_finished(bool ok) {
     if (ok && ScriptHost::get()->load_description()) {
@@ -109,6 +147,7 @@ void GojoEditorPlugin::build_finished(bool ok) {
 
 void GojoEditorPlugin::_bind_methods() {
     ClassDB::bind_static_method("GojoEditorPlugin", D_METHOD("errors_in", "path", "text"), &GojoEditorPlugin::errors_in);
+    ClassDB::bind_static_method("GojoEditorPlugin", D_METHOD("loaded_library"), &GojoEditorPlugin::loaded_library);
 }
 
 }  // namespace gojo

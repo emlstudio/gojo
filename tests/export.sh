@@ -31,9 +31,17 @@ run_app() {
     bin="$(ls "$there/Pong.app/Contents/MacOS/"* | head -1)"
     (cd / && exec sandbox-exec -f "$there/deny.sb" "$bin" --headless --quit-after 300) > "$there/run.txt" 2>&1 &
     app=$!
-    sleep 2
-    # Everything it loaded, apart from macOS's own files.
-    lsof -a -p $app -d txt -Fn | sed -n 's/^n//p' | grep -vE '^/(usr/|System/|Library/Apple/|private/var/db/)' > "$there/loaded.txt"
+    # Everything it loaded, apart from macOS's own files. It takes a moment to start.
+    loaded_files() { lsof -a -p $app -d txt -Fn | sed -n 's/^n//p' | grep -vE '^/(usr/|System/|Library/Apple/|private/var/db/)' > "$there/loaded.txt"; }
+    tries=0
+    while [ $tries -lt 100 ] && kill -0 $app 2> /dev/null; do
+        loaded_files
+        grep -q "Frameworks/game.dylib" "$there/loaded.txt" && break
+        tries=$((tries + 1))
+        sleep 0.1
+    done
+    sleep 0.5  # and look again, for what comes after the scripts
+    kill -0 $app 2> /dev/null && loaded_files
     wait $app || { cat "$there/run.txt"; echo "FAILED: the app stopped with an error"; return 1; }
     grep -q "PONG READY" "$there/run.txt" || { cat "$there/run.txt"; echo "FAILED: its scripts didn't run"; return 1; }
     grep -q "Frameworks/game.dylib" "$there/loaded.txt" || { cat "$there/loaded.txt"; echo "FAILED: couldn't see what it loaded"; return 1; }
@@ -51,6 +59,10 @@ check_app() {
     run_app "$app" "moved $1" || return 1
     app="build/export/$1/Pong.app"
     codesign --verify --deep --strict "$app" || { echo "FAILED: the $1 app's signature"; return 1; }
+    for file in "$app/Contents/Frameworks/"*; do
+        needs="$(otool -l "$file" | sed -n 's/^ *minos //p' | head -1)"
+        [ "${needs%%.*}" -le 13 ] || { echo "FAILED: $file needs macOS $needs"; return 1; }
+    done
     for file in MAX_LICENSE.txt Third-Party-Notices.txt; do
         cmp "plugin/licenses/$file" "$app/Contents/Resources/licenses/$file" || { echo "FAILED: $file is missing"; return 1; }
     done

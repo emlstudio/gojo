@@ -9,13 +9,14 @@
 struct Entry {
     std::string path, name, base, text;
     int line;
+    bool tool;  // runs in the editor too
     std::vector<ScriptMethod> methods;
     std::vector<ScriptSignal> signals;
 };
 
 static bool importable(const std::string &path) {
     static const std::set<std::string> keywords = { "and", "as", "break", "comptime", "continue", "def", "elif", "else", "except", "finally", "for",
-        "from", "if", "import", "in", "is", "not", "or", "pass", "raise", "ref", "return", "struct", "trait", "try", "var", "while", "with" };
+        "from", "global", "if", "import", "in", "is", "not", "or", "pass", "raise", "ref", "return", "struct", "trait", "try", "var", "while", "with" };
     static const std::regex name(R"([A-Za-z_]\w*)");
     std::string stem = path.substr(0, path.size() - 5);  // without .mojo
     size_t start = 0;
@@ -47,7 +48,8 @@ static std::string innermost(std::string type) {
 
 // What Godot calls, and with what.
 static const std::map<std::string, std::vector<std::string>> CALLBACKS = { { "ready", {} }, { "process", { "delta: Float64" } },
-    { "physics_process", { "delta: Float64" } }, { "unhandled_input", { "event: InputEvent" } }, { "draw", {} } };
+    { "physics_process", { "delta: Float64" } }, { "input", { "event: InputEvent" } }, { "unhandled_input", { "event: InputEvent" } },
+    { "gui_input", { "event: InputEvent" } }, { "draw", {} }, { "enter_tree", {} }, { "exit_tree", {} } };
 
 static bool can_pass(const std::string &type, const Api &script, const std::set<std::string> &classes) {
     std::string inside = innermost(type);
@@ -169,7 +171,7 @@ static std::string calls_json(const Entry &script, const Handles &handles) {
     for (const ScriptSignal &g : script.signals) {
         signals += std::string(signals.empty() ? "" : ", ") + "{\"name\": \"" + g.name + "\", " + types_json(g.types, handles) + "}";
     }
-    return "\"methods\": [" + methods + "], \"signals\": [" + signals + "]";
+    return std::string(script.tool ? "\"tool\": true, " : "") + "\"methods\": [" + methods + "], \"signals\": [" + signals + "]";
 }
 
 // The handles: each is the script's node, plus the script's methods.
@@ -290,7 +292,7 @@ std::string script_template(const std::string &class_name, const std::string &ba
 
 Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &classes) {
     static const std::regex declaration(R"((^|\n)struct\s+(\w+)\s*\(([^)]*)\))");
-    static const std::regex is_script(R"(\bScript\b)");
+    static const std::regex is_script(R"(\b(Tool)?Script\b)");
     static const std::regex node_field(R"((^|\n)[ \t]+var\s+node\s*:\s*(\w*))");
     std::vector<ScriptSource> sorted = sources;
     std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.path < b.path; });
@@ -315,7 +317,8 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
 
         int found = 0;
         for (std::sregex_iterator m(source.text.begin(), source.text.end(), declaration), end; m != end; ++m) {
-            if (!std::regex_search((*m)[3].first, (*m)[3].second, is_script)) {
+            std::smatch trait;
+            if (!std::regex_search((*m)[3].first, (*m)[3].second, trait, is_script)) {
                 continue;
             }
             int line = line_at(source.text, size_t(m->position(2)));
@@ -332,7 +335,7 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
                 stage.errors.push_back({ source.path, line, 1, "a Script can't have the same name as its node's type; rename it, for example to " + name + "Script" });
                 stage.usable = false;
             } else {
-                scripts.push_back({ source.path, name, node[2], source.text, line, {}, {} });
+                scripts.push_back({ source.path, name, node[2], source.text, line, trait[1].matched, {}, {} });
             }
         }
     }
@@ -369,5 +372,9 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
     }
     stage.files["game/nodes.mojo"] = nodes_file(scripts, handles, classes);
     stage.files["entry.mojo"] = entry_file(scripts, handles);
+    scripts.erase(std::remove_if(scripts.begin(), scripts.end(), [](const Entry &script) { return !script.tool; }), scripts.end());
+    if (!scripts.empty()) {
+        stage.files["tools_entry.mojo"] = entry_file(scripts, handles);
+    }
     return stage;
 }

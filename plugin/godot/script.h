@@ -4,7 +4,7 @@
 #include <godot_cpp/classes/script_extension.hpp>
 #include <godot_cpp/classes/script_language.hpp>
 
-#include <unordered_set>
+#include <unordered_map>
 
 namespace gojo {
 
@@ -21,8 +21,14 @@ public:
     // Shows every script's fields as they are in the newest build. For the editor.
     static void refresh_all();
 
+    // After the editor loaded or closed tool scripts: gives their nodes the running script in place of
+    // Godot's placeholder, and the other way round for scripts that stopped being tool scripts.
+    static void reattach();
+
     // This script in the newest build, or null.
     const ScriptInfo *info() const;
+    // The same, but null if this process can't run it: in the editor only tool scripts run.
+    const ScriptInfo *runnable() const;
 
     bool _editor_can_reload_from_file() override { return true; }
     void _placeholder_erased(void *placeholder) override;
@@ -44,7 +50,7 @@ public:
     bool _has_method(const godot::StringName &method) const override;
     bool _has_static_method(const godot::StringName &method) const override { return false; }
     godot::Dictionary _get_method_info(const godot::StringName &method) const override;
-    bool _is_tool() const override { return false; }
+    bool _is_tool() const override { return runnable() != nullptr; }
     bool _is_valid() const override { return true; }
     bool _is_abstract() const override { return false; }
     godot::ScriptLanguage *_get_language() const override;
@@ -68,7 +74,7 @@ protected:
 private:
     void update(void *placeholder) const;
 
-    mutable std::unordered_set<void *> placeholders;  // this script on nodes in the editor
+    mutable std::unordered_map<void *, uint64_t> placeholders;  // this script on nodes in the editor, and the nodes' IDs
     godot::String source;
 };
 

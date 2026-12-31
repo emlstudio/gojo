@@ -25,6 +25,7 @@ func _initialize() -> void:
 	right = main.get_node("Right")
 	await steps(20)
 	check(ball.position == MIDDLE, "the ball waits in the middle")
+	check(main.get_node("Court").get("dash") == 16.0, "on a court with a line down the middle")
 	check(text("Message") != "", "and a message says what to do")
 	check(text("Record") == "Wins 0, losses 0", "so does the record: %s" % text("Record"))
 	await tap(KEY_SPACE)

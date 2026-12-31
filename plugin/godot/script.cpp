@@ -5,10 +5,13 @@
 #include "language.h"
 
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/godot.hpp>
 
 #include <algorithm>
+#include <map>
 #include <mutex>
+#include <set>
 #include <vector>
 
 using namespace godot;
@@ -20,20 +23,30 @@ const ScriptInfo *GojoScript::info() const {
     return description ? description->find(file()) : nullptr;
 }
 
-// Scripts run only in the game. The editor uses placeholders.
-bool GojoScript::_can_instantiate() const { return !Engine::get_singleton()->is_editor_hint(); }
+const ScriptInfo *GojoScript::runnable() const { return ScriptHost::get()->runnable(file()); }
+
+// The editor runs only tool scripts, and uses placeholders for the others.
+bool GojoScript::_can_instantiate() const { return !Engine::get_singleton()->is_editor_hint() || runnable(); }
 
 StringName GojoScript::_get_instance_base_type() const {
+    OS *os = OS::get_singleton();
+    if (!info() && !Engine::get_singleton()->is_editor_hint() && os->get_thread_caller_id() == os->get_main_thread_id()) {
+        ScriptHost::get()->load_current();  // Godot asks this about autoloads before anything has a script
+    }
     const ScriptInfo *i = info();
     return i ? i->base : StringName();
 }
 
-void *GojoScript::_instance_create(Object *object) const { return GojoInstance::create(const_cast<GojoScript *>(this), object); }
+void *GojoScript::_instance_create(Object *object) const {
+    void *instance = GojoInstance::create(const_cast<GojoScript *>(this), object);
+    // On a node of the wrong type, a placeholder keeps the values until that is put right.
+    return instance || !Engine::get_singleton()->is_editor_hint() ? instance : _placeholder_instance_create(object);
+}
 
 // Scripts that have placeholders, which keep them alive. Godot may load scripts and scenes on
 // several threads, so this and every script's own set are only touched with the lock held.
 static std::mutex shown_lock;
-static std::unordered_set<GojoScript *> shown;
+static std::set<GojoScript *> shown;
 
 void GojoScript::refresh_all() {
     std::vector<Ref<GojoScript>> scripts;
@@ -49,14 +62,62 @@ void GojoScript::refresh_all() {
 }
 
 void GojoScript::_update_exports() {
-    std::unordered_set<void *> now;
+    std::unordered_map<void *, uint64_t> now;
     {
         std::lock_guard<std::mutex> guard(shown_lock);
         now = placeholders;
     }
-    for (void *placeholder : now) {
+    for (auto &[placeholder, owner] : now) {
         update(placeholder);
     }
+}
+
+void GojoScript::reattach() {
+    struct Node {
+        Ref<GojoScript> script;
+        uint64_t id;
+        std::map<StringName, Variant> values;
+    };
+    std::vector<Node> nodes;
+    {
+        std::lock_guard<std::mutex> guard(shown_lock);
+        for (GojoScript *script : shown) {
+            for (auto &[placeholder, owner] : script->placeholders) {
+                nodes.push_back({ Ref<GojoScript>(script), owner, {} });
+            }
+        }
+    }
+    nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [](Node &node) {
+        Object *owner = ObjectDB::get_instance(node.id);
+        const ScriptInfo *info = node.script->runnable();
+        if (!owner || !info || !GojoInstance::fits(info, owner)) {
+            return true;
+        }
+        for (const Field &field : info->fields) {
+            Variant value = owner->get(field.name);
+            if (value != field.default_value) {  // or else what __init__ makes would be replaced by what the description knows of it
+                node.values[field.name] = value;
+            }
+        }
+        return false;
+    }), nodes.end());
+    for (GojoInstance *instance : ScriptHost::get()->all_instances()) {
+        if (!instance->info && instance->on_main_thread) {
+            nodes.push_back({ instance->script, instance->owner->get_instance_id(), instance->kept });
+        }
+    }
+    for (Node &node : nodes) {
+        Object *owner = ObjectDB::get_instance(node.id);
+        if (!owner || owner->get_script() != Variant(node.script)) {
+            continue;  // a script that has just started may have changed it
+        }
+        owner->set_script(Variant());
+        owner->set_script(node.script);
+        for (auto &[name, value] : node.values) {
+            owner->set(name, value);
+        }
+    }
+    ScriptHost::get()->begin_late();  // now that they are all there to be called
 }
 
 void GojoScript::_placeholder_erased(void *placeholder) {
@@ -84,7 +145,7 @@ void *GojoScript::_placeholder_instance_create(Object *object) const {
     void *placeholder = gdextension_interface::placeholder_script_instance_create(GojoLanguage::get()->_owner, _owner, object->_owner);
     {
         std::lock_guard<std::mutex> guard(shown_lock);
-        placeholders.insert(placeholder);
+        placeholders.emplace(placeholder, object->get_instance_id());
         shown.insert(const_cast<GojoScript *>(this));
     }
     update(placeholder);

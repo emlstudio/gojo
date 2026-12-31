@@ -3,6 +3,7 @@
 #include "instance.h"
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 
 using namespace godot;
@@ -136,6 +137,10 @@ void gojo_host_call_script(uint64_t target, const GojoValue *method_text, const 
     for (size_t i = 0; i < values.size(); i++) {
         given.push_back({ values[i].get_type(), StringName(values[i].get_type() == Variant::OBJECT ? object_class(values[i]) : String()) });
         fits = fits && convert(Variant(values[i]), method->types[i], values[i]);
+    }
+    if (!fits && !script && Engine::get_singleton()->is_editor_hint()) {
+        ERR_PRINT(vformat("%s can't be called in the editor on %s, because its script isn't a ToolScript", name, object->get_class()));
+        return;
     }
     if (!fits) {
         ERR_PRINT(vformat("This %s has no script with a method %s that takes %s", object->get_class(), name, listed(given)));

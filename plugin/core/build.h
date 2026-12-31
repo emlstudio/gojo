@@ -23,6 +23,7 @@ std::vector<std::string> list_sources(const std::string &project);
 // The same files, with their text.
 std::vector<ScriptSource> read_sources(const std::string &project);
 
-// Compiles the sources into <output>/build/game_<N>.dylib and points `current` at it.
+// Compiles the sources into <output>/build/game_<N>.dylib, and tool scripts into tools_<N>.dylib
+// too, and points `current` at them.
 // If anything fails, `current` keeps naming the last good build.
 BuildResult build_scripts(const BuildSetup &setup, const std::vector<ScriptSource> &sources);

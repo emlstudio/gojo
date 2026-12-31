@@ -128,7 +128,3 @@ struct Main(Script):
     def show_score(self):
         self.left_score.set_text(String(self._left))
         self.right_score.set_text(String(self._right))
-
-    def draw(mut self):
-        """The line down the middle."""
-        self.node.draw_dashed_line(Vector2(576, 0), Vector2(576, 648), Color(1, 1, 1, 0.25), 4, 16)

@@ -50,7 +50,7 @@ TEST_CASE("a folder's own __init__.mojo is kept") {
 }
 
 TEST_CASE("names Mojo can't import are refused, and other scripts still staged") {
-    for (const char *bad : { "my-player.mojo", "sea level/a.mojo", "2d.mojo", "struct.mojo" }) {
+    for (const char *bad : { "my-player.mojo", "sea level/a.mojo", "2d.mojo", "struct.mojo", "global.mojo" }) {
         Stage s = make_stage({ { bad, PLAYER }, { "scripts/player.mojo", PLAYER } });
         REQUIRE(s.errors.size() == 1);
         CHECK(s.errors[0].path == bad);
@@ -185,4 +185,18 @@ TEST_CASE("methods can take and give any of Godot's values") {
     REQUIRE(found.size() == 1);
     CHECK(found[0].types == std::vector<std::string>{ "Color", "Variant", "Dictionary" });
     CHECK(found[0].returns == "List[List[Area2D]]");
+}
+
+TEST_CASE("tool scripts get an entry file of their own") {
+    const char *grid = "from godot import *\n\nstruct Grid(ToolScript):\n    var node: Node2D\n\n    def draw(mut self):\n        pass\n";
+    Stage s = make_stage({ { "a/player.mojo", PLAYER }, { "grid.mojo", grid } }, { "Node2D" });
+    CHECK(s.errors.empty());
+    REQUIRE(s.files.count("tools_entry.mojo") == 1);
+    const std::string &entry = s.files["entry.mojo"], &tools = s.files["tools_entry.mojo"];
+    CHECK(entry.find("import Player as Script0\n") != std::string::npos);
+    CHECK(entry.find("import Grid as Script1\n") != std::string::npos);
+    CHECK(tools.find("Player") == std::string::npos);
+    CHECK(tools.find("import Grid as Script0\n") != std::string::npos);
+    CHECK(tools.find("s.draw()") != std::string::npos);
+    CHECK(make_stage({ { "a/player.mojo", PLAYER } }, { "Node2D" }).files.count("tools_entry.mojo") == 0);
 }

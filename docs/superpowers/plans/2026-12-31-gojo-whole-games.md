@@ -36,14 +36,14 @@ One review at the end of each part, not per task. **Stop after each part** for E
   - [x] Task 9: Lists and dictionaries as script fields
   - [x] Task 10: Pong uses them
   - [ ] Review, fix, Eric tries it
-- [ ] **Part 3: Exporting**
+- [x] **Part 3: Exporting**
   - [x] Task 11: Prove an exported game runs without Mojo (gate)
   - [x] Task 12: Export from Godot's Export window
-  - [ ] Review, fix, Eric tries it
-- [ ] **Part 4: `@tool` scripts**
-  - [ ] Task 13: A separate library for tool scripts
-  - [ ] Task 14: Run them in the editor, safely
-  - [ ] Review, fix, Eric tries it
+  - [x] Review, fix, Eric tries it
+- [x] **Part 4: `@tool` scripts**
+  - [x] Task 13: A separate library for tool scripts
+  - [x] Task 14: Run them in the editor, safely
+  - [x] Review, fix, Eric tries it
 
 ## Before starting
 
@@ -348,7 +348,7 @@ Rejected: a live `Array` type sharing Godot's own array. It avoids copies, but e
 ### Part 3 review
 
 - [x] Review Part 3 against its Design and Review Focus line 5, and fix as in Part 1. *(Found on the way: values of new fields were lost when a scene opened before the first build had finished. Fixed, with the test project `stale`.)*
-- [ ] Eric exports Pong from the Export window and plays it, if possible also on a Mac without Mojo. **Stop here until they say to go on.**
+- [x] Eric exports Pong from the Export window and plays it, if possible also on a Mac without Mojo. **Stop here until they say to go on.** *("It exported and runs", 2026-12-31. Not tried on another Mac.)*
 
 ---
 
@@ -373,28 +373,28 @@ Rejected: running them in another process, which can't draw in or change the sce
 **Interfaces:**
 - Produces: `trait ToolScript(Script)`. `Stage::files["tools_entry.mojo"]`, present only if there are tool scripts. `tools_<N>.dylib` and `tools_<N>.json` beside the game's. `ScriptInfo::tool`.
 
-- [ ] **Step 1: Write the failing tests:** with one `Script` and one `ToolScript`, `tools_entry.mojo` imports only the second and `entry.mojo` both. Without one there is no such file, and the build makes no `tools_` files. An `__init__` that crashes fails the build, with the script named.
-- [ ] **Step 2: Run them.** Expected: FAIL, because `ToolScript` doesn't exist.
-- [ ] **Step 3: Implement.** Build the two libraries side by side. `current` changes only when both are done.
-- [ ] **Step 4: Measure.** `slice.py` with one tool script: median under 2 s. Without one: no slower than before.
+- [x] **Step 1: Write the failing tests:** with one `Script` and one `ToolScript`, `tools_entry.mojo` imports only the second and `entry.mojo` both. Without one there is no such file, and the build makes no `tools_` files. An `__init__` that crashes fails the build, with the script named.
+- [x] **Step 2: Run them.** Expected: FAIL, because `ToolScript` doesn't exist.
+- [x] **Step 3: Implement.** Build the two libraries side by side. `current` changes only when both are done.
+- [x] **Step 4: Measure.** `slice.py` with one tool script: median under 2 s. Without one: no slower than before.
 
 ### Task 14: Run them in the editor, safely
 
 **Files:** Modify `plugin/godot/{host,script,instance,editor_plugin}.*`, `pong/main.tscn`, `README.md`. Create `pong/scripts/court.mojo`. Test: `editor_driver`, `tests/godot/tools.py`.
 
-- [ ] **Step 1: Write the failing tests in a headless editor:**
+- [x] **Step 1: Write the failing tests in a headless editor:**
   - A tool script's `ready`, `process` and `draw` run in the editor, and an ordinary script's don't. The tool script's fields can still be edited, and are saved.
   - Saving a change swaps it in within 2 s. A save that doesn't build leaves the old one running.
   - Changing `Script` to `ToolScript`, and back, takes effect after the build without reopening the scene.
   - In a project without tool scripts, the existing check that the editor loads no script library still passes.
   - With `tools_running` left behind, the editor opens, runs no tool script, and logs one warning. The menu item starts them. Closing normally removes the file. Leave the file by writing it, not by crashing Godot.
   - 50 swaps in the editor leave `Performance.OBJECT_COUNT` as it was.
-- [ ] **Step 2: Run them.** Expected: FAIL, because the editor uses only placeholders.
-- [ ] **Step 3: Implement.** `_is_tool` and `_can_instantiate` answer from the tool library's description. In the editor `ScriptHost` loads only `tools_<N>`.
-- [ ] **Step 4: Use it in Pong.** `court.mojo`, a `ToolScript`, draws the middle line instead of `main`, so it is visible while editing. Its `dash` and `gap` fields change it at once.
-- [ ] **Step 5: Run everything.** `pixi run test` and `sh tests/export.sh`. Expected: both exit 0. The README explains `ToolScript`, its risk, and the menu item.
+- [x] **Step 2: Run them.** Expected: FAIL, because the editor uses only placeholders.
+- [x] **Step 3: Implement.** `_is_tool` and `_can_instantiate` answer from the tool library's description. In the editor `ScriptHost` loads only `tools_<N>`.
+- [x] **Step 4: Use it in Pong.** `court.mojo`, a `ToolScript`, draws the middle line instead of `main`, so it is visible while editing. Its `dash` and `gap` fields change it at once.
+- [x] **Step 5: Run everything.** `pixi run test` and `sh tests/export.sh`. Expected: both exit 0. The README explains `ToolScript`, its risk, and the menu item.
 
 ### Part 4 review
 
-- [ ] Give the whole branch to one fresh reviewer, with this plan, the Pong design and all five Review Focus lines. Fix what matters, each with a test that failed first.
-- [ ] Eric changes `dash` in the editor and sees the line change. Then ask how to merge the work.
+- [x] Give the whole branch to one fresh reviewer, with this plan, the Pong design and all five Review Focus lines. Fix what matters, each with a test that failed first. *(6 important findings, all fixed with tests. Eric also asked for autoloads and the callbacks `input`, `gui_input`, `enter_tree` and `exit_tree`; both are in.)*
+- [x] Eric changes `dash` in the editor and sees the line change. Then ask how to merge the work. *("it works, commit part 4 and merge into main", 2026-12-31.)*

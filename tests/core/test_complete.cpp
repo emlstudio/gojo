@@ -217,3 +217,9 @@ TEST_CASE("it is quick enough to run on every key") {
     MESSAGE("a request takes ", ms, " ms");
     CHECK(ms < 10);
 }
+
+TEST_CASE("a tool script is offered the methods Godot calls, too") {
+    std::string code = "struct Grid(ToolScript):\n    var node: Node2D\n\n    def ";
+    Completion found = complete(Api{}, code, code.size());
+    CHECK(std::any_of(found.suggestions.begin(), found.suggestions.end(), [](const Suggestion &s) { return s.name == "draw"; }));
+}

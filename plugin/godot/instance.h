@@ -7,11 +7,12 @@
 namespace gojo {
 
 struct WaitingCall {
-    godot::StringName method;
+    godot::StringName method;  // or a field, to be set to the only argument
     std::vector<godot::Variant> args;
+    bool sets = false;
 };
 
-// One script attached to one node, in the game.
+// One script attached to one node, in the game, or in the editor if it is a tool script.
 struct GojoInstance {
     godot::Object *owner;
     godot::Ref<GojoScript> script;
@@ -21,6 +22,7 @@ struct GojoInstance {
     bool readied = false;
     bool on_main_thread = true;  // false for a node made on another thread, until Godot calls _ready
     uint8_t called = 0;  // which callbacks Godot was told to call, as bits
+    bool late = false;  // in the editor: put on a node that is in the scene already, and not begun yet
     bool *deleted = nullptr;  // set while a method is running, to notice if it deletes this
     std::deque<WaitingCall> waiting;  // calls made while a method was running
 
@@ -30,13 +32,18 @@ struct GojoInstance {
     ~GojoInstance();
     void start();     // creates the script object from the loaded library and gives it the kept values
     void catch_up();  // after a new build: calls ready if Godot did so while the script wasn't running, and updates callbacks
+    void begin();     // for a script put on a node that has been in the editor for a while: as if the node were new
     void stop();      // keeps the values and destroys the script object
     bool set(const godot::StringName &name, const godot::Variant &value);
     bool get(const godot::StringName &name, godot::Variant &value) const;
+    // Whether the script may be attached to this node.
+    static bool fits(const ScriptInfo *info, godot::Object *owner);
     // The instance on an object, or null.
     static GojoInstance *on(const godot::Object *object);
     // The instance whose method is running now, or null.
     static GojoInstance *running();
+    // Whether any script is running, even one whose instance is gone.
+    static bool any_running();
     bool busy() const { return deleted != nullptr; }
 
     bool has_method(const godot::StringName &method) const;
@@ -47,6 +54,8 @@ struct GojoInstance {
     godot::Variant call(const godot::StringName &method, const godot::Variant **args, int64_t count, GDExtensionCallError &error);
 
 private:
+    void start_here();
+    void store(const Field &field, const godot::Variant &value);
     uint8_t callbacks() const;  // which the script has
     void tell_callbacks();
     void check_connections() const;  // logs those that the new build no longer fits

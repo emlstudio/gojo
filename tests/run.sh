@@ -33,7 +33,7 @@ play() {
 install() {
     to="build/projects/reload/.godot/gojo/build/game_$2"
     cp "build/fixtures/$1/.godot/gojo/build/game_1.dylib" "$to.dylib"
-    build/gojo_describe "$to.dylib" "$to.json"
+    build/gojo_describe "$to.dylib" "$to.json" > /dev/null
 }
 
 # Independent pieces run side by side; `finish` waits for them and fails if any failed.
@@ -63,6 +63,7 @@ project fields
 play "${PONG:-pong}" pong
 cp tests/fixtures/spawn/scripts/*.mojo build/projects/spawn/scripts/
 cp tests/fixtures/callbacks/scripts/*.mojo build/projects/callbacks/scripts/
+printf '\n[autoload]\n\nKeeper="*res://scripts/keeper.mojo"\n' >> build/projects/callbacks/project.godot
 cp -R tests/fixtures/signals/. build/projects/signals/
 cp -R tests/fixtures/objects/. build/projects/objects/
 cp tests/fixtures/together/scripts/*.mojo build/projects/together/scripts/
@@ -76,6 +77,13 @@ printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_dri
 project stale
 cp -R tests/fixtures/stale/. build/projects/stale/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/stale_driver/plugin.cfg")\n' >> build/projects/stale/project.godot
+project tools
+cp -R tests/fixtures/tools/. build/projects/tools/
+printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/tools_driver/plugin.cfg")\n' >> build/projects/tools/project.godot
+printf '\n[autoload]\n\nPlain="*res://scripts/plain.mojo"\n' >> build/projects/tools/project.godot
+mkdir -p build/projects/crash
+cp -R tests/fixtures/crash/. build/projects/crash/
+compile build/projects/tools & pids="$pids $!"
 compile build/projects/stale & pids="$pids $!"
 compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
@@ -103,14 +111,17 @@ printf 1 > $reload/current
 # The stale project's script gains fields that its build doesn't have.
 printf '    var label: Label\n    var labels: List[Label]\n    var power: Int\n    var words: List[String]\n' >> build/projects/stale/scripts/keeper.mojo
 cp -R build/projects/attach build/projects/slice
+cp -R build/projects/tools build/projects/crashed
 rm -rf build/projects/slice/.godot/gojo
 
 [ "$1" = prepare ] && exit 0
 godot_test() { name=$1; shift; python3 tests/godot/run.py 60 "build/projects/$name" "$@" --script "res://tests/$name.gd"; }
 godot_test reload & long="$!"  # these are long, but mostly waiting
 godot_test objects & long="$long $!"
+python3 tests/godot/tools.py build/projects/tools build/projects/crashed & long="$long $!"
 godot_test fields & long="$long $!"
 build/core_tests -ns & pids="$pids $!"
+sh tests/tools.sh & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"
 for name in attach api build spawn threads callbacks signals together values; do
     godot_test $name & pids="$pids $!"

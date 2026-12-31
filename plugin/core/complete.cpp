@@ -764,9 +764,10 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
     string_view last = left.substr(last_start);
     if (last == "def") {
         const TypeInfo *type = reader.info(reader.struct_name);
-        if (type && std::find(type->bases.begin(), type->bases.end(), "Script") != type->bases.end()) {
+        if (type && std::any_of(type->bases.begin(), type->bases.end(), [](const string &base) { return base == "Script" || base == "ToolScript"; })) {
             for (const char *signature : { "ready(mut self):", "process(mut self, delta: Float64):", "physics_process(mut self, delta: Float64):",
-                         "unhandled_input(mut self, event: InputEvent):", "draw(mut self):" }) {
+                         "input(mut self, event: InputEvent):", "unhandled_input(mut self, event: InputEvent):", "gui_input(mut self, event: InputEvent):",
+                         "draw(mut self):", "enter_tree(mut self):", "exit_tree(mut self):" }) {
                 string name = string(signature).substr(0, string(signature).find('('));
                 if (std::none_of(type->members.begin(), type->members.end(), [&](const Member &m) { return m.name == name; })) {
                     add(Suggestion::Function, name, signature);

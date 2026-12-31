@@ -17,10 +17,34 @@ trait Script(Defaultable, Deinitable, Movable):
         """Called at a steady rate, normally 60 times a second. For moving things that collide."""
         pass
 
+    def input(mut self, event: InputEvent):
+        """Called for each key, click and so on, before the user interface gets it."""
+        pass
+
     def unhandled_input(mut self, event: InputEvent):
         """Called for each key, click and so on that the user interface didn't use."""
+        pass
+
+    def gui_input(mut self, event: InputEvent):
+        """Called for each click and so on that a Control gets. Needs a node that is a Control."""
+        pass
+
+    def enter_tree(mut self):
+        """Called each time the node enters the scene, before its children and before `ready`."""
+        pass
+
+    def exit_tree(mut self):
+        """Called each time the node leaves the scene, also when it is freed or the game ends."""
         pass
 
     def draw(mut self):
         """Called when the node has to be drawn, once unless `queue_redraw` asks for more."""
         pass
+
+
+trait ToolScript(Script):
+    """A script that also runs in the editor, on the nodes of the scenes open there.
+    `Engine.is_editor_hint()` tells it where it is. A mistake that would crash the game can
+    crash the editor here, so save your work first."""
+
+    pass

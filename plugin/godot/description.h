@@ -18,6 +18,8 @@ struct Field {
     uint32_t usage() const;
     // The default for someone who may change it: a new one, if it is an array or dictionary.
     godot::Variant own_default() const;
+    // False for what the description can't hold, such as a dictionary. The default is empty then, whatever __init__ sets.
+    bool known_default() const;
 };
 
 struct Method {

@@ -8,9 +8,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <fcntl.h>
 #include <future>
 #include <set>
 #include <sstream>
+#include <sys/file.h>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -99,6 +101,7 @@ struct Compiler {
         environment = {
             { "CONDA_PREFIX", root.string() },
             { "MODULAR_HOME", (root / "share/max").string() },
+            { "MACOSX_DEPLOYMENT_TARGET", "13.0" },  // for the linker; see also --target-triple
             { "PATH", (root / "bin").string() + ":" + (old ? old : "/usr/bin:/bin") },
         };
     }
@@ -160,6 +163,31 @@ static std::string compile_package(const Compiler &compiler, const fs::path &pac
     return "";
 }
 
+// Why the helper couldn't describe a library. A script's __init__ runs there for the first time.
+static Diagnostic describe_failure(const ProcessResult &r, const std::vector<ScriptSource> &sources) {
+    if (!r.timed_out && r.code != -1) {
+        return { "", 0, 0, r.output };
+    }
+    static const std::string mark = "gojo: starting ";
+    size_t start = r.output.rfind(mark);
+    std::string path, printed;
+    if (start != std::string::npos) {
+        size_t end = r.output.find('\n', start);
+        path = r.output.substr(start + mark.size(), end - start - mark.size());
+        printed = end == std::string::npos ? "" : r.output.substr(end + 1);
+    }
+    while (!printed.empty() && isspace((unsigned char)(printed.back()))) {
+        printed.pop_back();
+    }
+    int line = 1;
+    for (const ScriptSource &source : sources) {
+        size_t init = source.path == path ? source.text.find("def __init__") : std::string::npos;
+        line = init == std::string::npos ? line : 1 + int(std::count(source.text.begin(), source.text.begin() + std::ptrdiff_t(init), '\n'));
+    }
+    std::string message = r.timed_out ? "the script's __init__ took more than 10 seconds" : "the script crashed in __init__";
+    return { path, line, 1, message + (printed.empty() ? "" : ":\n" + printed) };
+}
+
 static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource> &sources) {
     fs::path output = setup.output, stage_dir = output / "stage", cache = output / "cache", builds = output / "build";
     fs::path package = output / "package";  // holds the compiled packages and nothing else, for -I
@@ -167,6 +195,13 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     fs::create_directories(cache);
     fs::create_directories(package);
     fs::create_directories(builds);
+    // Another editor may have the same project open and notice the same save. Closing the file lets the next one in.
+    struct Lock {
+        int file;
+        ~Lock() { close(file); }
+    } lock{ open((output / "lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644) };
+    while (flock(lock.file, LOCK_EX) != 0 && errno == EINTR) {
+    }
     if (access(setup.mojo.c_str(), X_OK) != 0) {
         return failed("can't find Mojo at " + setup.mojo + ". Install it with pixi, or set gojo/toolchain/mojo_path in the project settings");
     }
@@ -182,43 +217,75 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     write_stage(stage_dir, stage.files);
     std::vector<int> numbers = build_numbers(builds);
     int number = numbers.empty() ? 1 : numbers.back() + 1;
-    fs::path base = builds / ("game_" + std::to_string(number));
-    fs::path library = base.string() + ".dylib", description = base.string() + ".json";
+    // The game's library has every script. The editor loads the other one, if there is one.
+    struct Part {
+        std::string entry, base;
+        ProcessResult built;
+    };
+    std::vector<Part> parts = { { "entry.mojo", (builds / ("game_" + std::to_string(number))).string(), {} } };
+    if (stage.files.count("tools_entry.mojo")) {
+        parts.push_back({ "tools_entry.mojo", (builds / ("tools_" + std::to_string(number))).string(), {} });
+    }
 
     // `mojo build` ignores mistakes in code that nothing calls; `precompile` reports them.
-    auto check = std::async(std::launch::async, mojo,
-            std::vector<std::string>{ "precompile", "-I", package.string(), "game", "-o", (cache / "game.mojoc").string() });
-    ProcessResult built = mojo({ "build", "--emit", "shared-lib", "-I", package.string(), "entry.mojo", "-o", library.string(),
-            "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup" });
-    ProcessResult checked = check.get();
+    ProcessResult checked;
+    {
+        std::vector<std::future<void>> running;
+        running.push_back(std::async(std::launch::async, [&] { checked = mojo({ "precompile", "-I", package.string(), "game", "-o", (cache / "game.mojoc").string() }); }));
+        for (Part &part : parts) {
+            running.push_back(std::async(std::launch::async, [&] {
+                part.built = mojo({ "build", "--emit", "shared-lib", "-I", package.string(), part.entry, "-o", part.base + ".dylib",
+                        // For any Apple Silicon Mac: without these, an exported game may need this Mac's processor and macOS.
+                        "--target-triple", "arm64-apple-macosx13.0.0", "--target-cpu", "apple-m1",
+                        "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup" });
+            }));
+        }
+    }
 
     auto give_up = [&](BuildResult result) {
-        fs::remove(library);
-        fs::remove(description);
+        for (const Part &part : parts) {
+            fs::remove(part.base + ".dylib");
+            fs::remove(part.base + ".json");
+        }
         return result;
     };
     std::vector<Diagnostic> errors = stage.errors;
-    for (const ProcessResult *r : { &checked, &built }) {
+    std::vector<const ProcessResult *> results = { &checked };
+    for (const Part &part : parts) {
+        results.push_back(&part.built);
+    }
+    bool good = stage.usable;
+    for (const ProcessResult *r : results) {
+        good = good && r->code == 0;
         if (r->code != 0 && errors.size() == stage.errors.size()) {
             for (Diagnostic &d : parse_diagnostics(r->output, stage_dir.string())) {
                 errors.push_back(d);
             }
-            if (errors.empty()) {
+            if (std::all_of(errors.begin(), errors.end(), [](const Diagnostic &d) { return d.warning; })) {
                 errors.push_back({ "", 0, 0, r->timed_out ? "the Mojo compiler took too long" : "the Mojo compiler failed:\n" + r->output });
             }
         }
     }
-    if (checked.code != 0 || built.code != 0 || !stage.usable) {
+    if (!good) {
         return give_up(failed(errors));
     }
 
-    // At its final path, because macOS spends about 100 ms checking a new library the
+    // At their final paths, because macOS spends about 100 ms checking a new library the
     // first time it is loaded, and the game shouldn't wait for that.
-    ProcessResult described = run_process({ setup.describe, library.string(), description.string() }, stage_dir.string(), compiler.environment, 10.0);
-    if (described.code != 0) {
-        return give_up(failed(described.timed_out ? "a script's __init__ took more than 10 seconds"
-                        : described.code == -1    ? "a script crashed in __init__\n" + described.output
-                                                  : described.output));
+    std::vector<std::future<ProcessResult>> describing;
+    for (const Part &part : parts) {
+        describing.push_back(std::async(std::launch::async, [&] {
+            return run_process({ setup.describe, part.base + ".dylib", part.base + ".json" }, stage_dir.string(), compiler.environment, 10.0);
+        }));
+    }
+    std::vector<ProcessResult> described;
+    for (auto &result : describing) {
+        described.push_back(result.get());
+    }
+    for (const ProcessResult &r : described) {
+        if (r.code != 0) {
+            return give_up(failed(std::vector<Diagnostic>{ describe_failure(r, sources) }));
+        }
     }
 
     fs::path temporary = builds / "current.new";
@@ -228,9 +295,11 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     fs::rename(temporary, builds / "current");
     numbers.push_back(number);
     for (size_t i = 0; i + 3 < numbers.size(); i++) {
-        fs::path old = builds / ("game_" + std::to_string(numbers[i]));
-        fs::remove(old.string() + ".dylib");
-        fs::remove(old.string() + ".json");
+        for (const char *kind : { "game_", "tools_" }) {
+            std::string old = (builds / (kind + std::to_string(numbers[i]))).string();
+            fs::remove(old + ".dylib");
+            fs::remove(old + ".json");
+        }
     }
     return { number, errors, 0 };
 }

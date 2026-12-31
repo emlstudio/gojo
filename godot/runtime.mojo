@@ -56,6 +56,7 @@ def set[T: Script](instance: Address, field: Int32, in_value: Address) -> UInt8:
 
 def describe[T: Script](path: String, calls: String) -> String:
     """One script's entry in the description JSON. The build wrote `calls`, its methods and signals, which reflection can't see."""
+    print("gojo: starting", path, flush=True)  # so that the build can say which script crashed
     var script = T()
     comptime node_index = reflect[T].field_index["node"]()
     comptime name = reflect[T].base_name()

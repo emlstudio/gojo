@@ -14,13 +14,18 @@ class Listener extends Logger:
 func _initialize() -> void:
 	var listener := Listener.new()
 	OS.add_logger(listener)
+	var keeper := root.get_node_or_null("Keeper")
+	check(keeper != null, "a script can be an autoload")
 	var caller := add("res://scripts/caller.mojo")
+	var shopper := add("res://scripts/shopper.mojo")
 	var quiet := add(QUIET)
 	for i in 5:
 		await physics_frame
 	await process_frame
 	OS.remove_logger(listener)
 	check(quiet.get("beats") == 0 and quiet.get("draws") == 0, "a script without __init__ runs, and its fields start at 0")
+	check(keeper and keeper.get("coins") == 2 and shopper.get("left") == 2, "and other scripts can call it")
+	check(caller.get("order") == "enter ready ", "enter_tree comes before ready: %s" % caller.get("order"))
 	check(caller.get("readies") == 1, "ready runs once")
 	check(caller.get("steps") > 0 and is_equal_approx(caller.get("step_time"), 1.0 / 60), "physics_process gets the step")
 	check(not caller.is_processing(), "a script without process isn't processed")
@@ -39,6 +44,35 @@ func _initialize() -> void:
 	event.pressed = true
 	root.push_input(event)
 	check(caller.get("key") == KEY_SPACE, "unhandled_input gets the event as an InputEventKey")
+	check(caller.get("pressed") == KEY_SPACE, "and so does input")
+	var board := Control.new()
+	board.size = Vector2(50, 50)
+	board.set_script(load("res://scripts/board.mojo"))
+	root.add_child(board)
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(10, 10)
+	click.pressed = true
+	root.push_input(click)
+	check(board.get("clicks") == 1, "a Control gets gui_input: %s" % board.get("clicks"))
+	board.free()
+	var thread := Thread.new()
+	thread.start(func():
+		var made := Node2D.new()
+		made.set_script(load("res://scripts/caller.mojo"))
+		return made)
+	var made: Node2D = thread.wait_to_finish()
+	root.add_child(made)
+	await process_frame
+	check(made.get("order") == "enter ready ", "a node made on another thread gets both too: %s" % made.get("order"))
+	made.free()
+
+	check(caller.call("set_while_running") == 1 and caller.get("key") == 2, "a field set while a method runs changes after it: %s" % caller.get("key"))
+	root.remove_child(caller)
+	check(caller.get("order") == "enter ready exit " and caller.has_meta("left"), "exit_tree runs when the node leaves: %s" % caller.get("order"))
+	root.add_child(caller)
+	await process_frame
 
 	check(caller.call("add", 1, 2) == 3.0, "a method gives back its result, and whole numbers fit a Float64")
 	check(caller.call("name_of", quiet) == "Quieté", "nodes go in and text comes out")
@@ -48,11 +82,13 @@ func _initialize() -> void:
 	check(caller.has_method("add") and caller.has_method("_draw") and not caller.has_method("_process") and not caller.has_method("nope"), "has_method knows them")
 
 	var source := FileAccess.get_file_as_string(QUIET)
-	await rebuild(source + "\n    def process(mut self, delta: Float64):\n        self.beats += 1\n\n    def draw(mut self):\n        self.draws += 1\n")
+	await rebuild(source + "\n    def process(mut self, delta: Float64):\n        self.beats += 1\n\n    def draw(mut self):\n        self.draws += 1\n\n    def input(mut self, event: InputEvent):\n        self.beats = -9999\n")
 	await process_frame
 	await process_frame
 	check(quiet.is_processing() and quiet.get("beats") > 0, "process added while the game runs is called")
 	check(quiet.get("draws") > 0, "and so is draw")
+	root.push_input(event)
+	check(quiet.get("beats") < 0, "and input")
 	await rebuild(source)
 	check(not quiet.is_processing(), "process taken away is no longer called")
 	caller.set_physics_process(false)

@@ -27,13 +27,13 @@ sources = [env.SharedObject("build/obj/plugin/" + os.path.basename(str(f))[:-4],
 addon = "build/addon"
 library = env.SharedLibrary(addon + "/bin/libgojo.dylib", sources)
 installed = [
-    env.Install(addon, "plugin/gojo.gdextension"),
+    env.Install(addon, ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
     env.Install(addon + "/bin", describe),
     env.Install(addon + "/mojo/godot", Glob("godot/*.mojo")),
     env.Install(addon + "/mojo/godot/generated", Glob("godot/generated/*.mojo")),
 ]
 Default(core_tests, describe, tool, library, installed)
-env.Alias("example", [env.Install("example/addons/gojo", "plugin/gojo.gdextension"),
+env.Alias("example", [env.Install("example/addons/gojo", ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
                       env.Install("example/addons/gojo/bin", [library, describe]),
                       env.Install("example/addons/gojo/mojo/godot", Glob("godot/*.mojo")),
                       env.Install("example/addons/gojo/mojo/godot/generated", Glob("godot/generated/*.mojo"))])

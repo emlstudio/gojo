@@ -4,11 +4,15 @@
 #include "script.h"
 
 #include <godot_cpp/classes/code_edit.hpp>
+#include <godot_cpp/classes/control.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/image.hpp>
+#include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/script_editor.hpp>
 #include <godot_cpp/classes/script_editor_base.hpp>
+#include <godot_cpp/classes/theme.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -49,12 +53,36 @@ void GojoEditorPlugin::_enter_tree() {
     builder.instantiate();
     builder->connect("build_finished", callable_mp(this, &GojoEditorPlugin::build_finished));
     ScriptHost::get()->load_description();  // from the last session
+    highlighter.instantiate();
+    EditorInterface::get_singleton()->get_script_editor()->register_syntax_highlighter(highlighter);
+    add_icon();
+    EditorInterface::get_singleton()->get_base_control()->connect("theme_changed", callable_mp(this, &GojoEditorPlugin::add_icon), CONNECT_DEFERRED);
     set_process(true);
 }
 
 void GojoEditorPlugin::_exit_tree() {
     active = nullptr;
+    if (ScriptEditor *editor = EditorInterface::get_singleton()->get_script_editor()) {
+        editor->unregister_syntax_highlighter(highlighter);
+    }
+    highlighter.unref();
+    EditorInterface::get_singleton()->get_base_control()->disconnect("theme_changed", callable_mp(this, &GojoEditorPlugin::add_icon));
     builder.unref();
+}
+
+// Godot looks up a script language's icon in its theme, which it rebuilds when its settings change.
+void GojoEditorPlugin::add_icon() {
+    EditorInterface *editor = EditorInterface::get_singleton();
+    Ref<Theme> theme = editor->get_editor_theme();
+    if (theme.is_null() || theme->has_icon("GojoScript", "EditorIcons")) {
+        return;
+    }
+    Ref<Image> image;
+    image.instantiate();
+    String svg = FileAccess::get_file_as_string("res://addons/gojo/mojo.svg");
+    if (!svg.is_empty() && image->load_svg_from_string(svg, editor->get_editor_scale()) == OK) {
+        theme->set_icon("GojoScript", "EditorIcons", ImageTexture::create_from_image(image));
+    }
 }
 
 void GojoEditorPlugin::_process(double) { builder->poll(); }

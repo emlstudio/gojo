@@ -1,5 +1,6 @@
 #pragma once
 #include "builder.h"
+#include "highlighter.h"
 
 #include <godot_cpp/classes/editor_plugin.hpp>
 
@@ -24,8 +25,10 @@ protected:
 
 private:
     void build_finished(bool ok);
+    void add_icon();
 
     godot::Ref<GojoBuilder> builder;
+    godot::Ref<GojoHighlighter> highlighter;
 };
 
 }  // namespace gojo

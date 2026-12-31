@@ -1,6 +1,7 @@
 #include "language.h"
 
 #include "editor_plugin.h"
+#include "highlight.h"
 #include "host.h"
 #include "script.h"
 #include "stage.h"
@@ -8,6 +9,8 @@
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/core/class_db.hpp>
+
+#include <algorithm>
 
 using namespace godot;
 
@@ -27,18 +30,21 @@ static PackedStringArray strings(std::initializer_list<const char *> list) {
     return out;
 }
 
-static PackedStringArray control_flow() {
-    return strings({ "if", "elif", "else", "for", "while", "break", "continue", "return", "try", "except", "finally", "raise", "with", "pass" });
-}
-
 PackedStringArray GojoLanguage::_get_reserved_words() const {
-    PackedStringArray words = control_flow();
-    words.append_array(strings({ "def", "struct", "trait", "var", "ref", "comptime", "import", "from", "as", "in", "is", "and", "or", "not",
-            "out", "mut", "deinit", "raises", "where", "lambda", "self", "Self", "True", "False", "None" }));
+    PackedStringArray words;
+    for (const auto *list : { &mojo_keywords(), &mojo_control_flow() }) {
+        for (const std::string &word : *list) {
+            words.push_back(word.c_str());
+        }
+    }
     return words;
 }
 
-bool GojoLanguage::_is_control_flow_keyword(const String &keyword) const { return control_flow().has(keyword); }
+bool GojoLanguage::_is_control_flow_keyword(const String &keyword) const {
+    const std::vector<std::string> &words = mojo_control_flow();
+    return std::find(words.begin(), words.end(), keyword.utf8().get_data()) != words.end();
+}
+
 PackedStringArray GojoLanguage::_get_comment_delimiters() const { return strings({ "#" }); }
 PackedStringArray GojoLanguage::_get_string_delimiters() const { return strings({ "\"\"\" \"\"\"", "\" \"", "' '" }); }
 PackedStringArray GojoLanguage::_get_recognized_extensions() const { return strings({ "mojo" }); }

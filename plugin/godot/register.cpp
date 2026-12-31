@@ -1,5 +1,6 @@
 #include "builder.h"
 #include "editor_plugin.h"
+#include "highlighter.h"
 #include "host.h"
 #include "language.h"
 #include "resource_format.h"
@@ -21,6 +22,7 @@ static Ref<GojoSaver> saver;
 
 static void initialize(ModuleInitializationLevel level) {
     if (level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+        GDREGISTER_CLASS(GojoHighlighter);
         GDREGISTER_CLASS(GojoEditorPlugin);
         EditorPlugins::add_by_type<GojoEditorPlugin>();
     }

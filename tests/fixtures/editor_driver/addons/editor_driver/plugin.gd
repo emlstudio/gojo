@@ -41,6 +41,26 @@ func run() -> void:
 	check("lift" in shown(player) and player.get("speed") == 9.0, "a failed build changes no fields")
 	check(not validate_ok(), "and marks the script")
 
+	check(await until(has_flame, 2.0), "Mojo has its own icon")
+	EditorInterface.get_editor_theme().clear_icon("GojoScript", "EditorIcons")  # as when Godot rebuilds its theme
+	check(await until(has_flame, 2.0), "which comes back after the theme changes")
+
+	EditorInterface.edit_resource(load(PLAYER))
+	await get_tree().process_frame
+	var page := EditorInterface.get_script_editor().get_current_editor()
+	var code: CodeEdit = page.get_base_editor() if page else null
+	check(code != null, "a script opens in the Script tab")
+	if code:
+		var highlighter := code.syntax_highlighter as EditorSyntaxHighlighter
+		check(highlighter != null and highlighter.get_class() == "GojoHighlighter", "coloured as Mojo without being asked")
+		code.text = "struct A:\n    \"\"\"One\n    if\n    \"\"\"\n    if\n"
+		var string_color = EditorInterface.get_editor_settings().get_setting("text_editor/theme/highlighting/string_color")
+		var in_string := highlighter.get_line_syntax_highlighting(2)
+		check(in_string.size() == 1 and in_string.values()[0].color == string_color, "a long string is one colour: %s" % in_string)
+		check(highlighter.get_line_syntax_highlighting(4).values()[0].color != string_color, "and ends where it should")
+		code.text = code.text.replace("One", "One\"\"\"")
+		check(highlighter.get_line_syntax_highlighting(2).values()[0].color != string_color, "and follows edits")
+
 	var output := []
 	OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)
 	check("libgojo" in output[0] and not ".godot/gojo/build" in output[0], "the editor never loads a script library")
@@ -51,6 +71,15 @@ func run() -> void:
 # Whether the script editor would show the script without errors.
 func validate_ok() -> bool:
 	return GojoEditorPlugin.errors_in(PLAYER, FileAccess.get_file_as_string(PLAYER)).is_empty()
+
+
+func has_flame() -> bool:
+	var theme := EditorInterface.get_editor_theme()
+	if not theme.has_icon("GojoScript", "EditorIcons"):
+		return false
+	var image := theme.get_icon("GojoScript", "EditorIcons").get_image()
+	var middle := image.get_pixel(image.get_width() / 2, image.get_height() / 2)
+	return image.get_width() == roundi(16 * EditorInterface.get_editor_scale()) and middle.a > 0.9 and middle.r > 0.9 and image.get_pixel(0, 0).a == 0.0
 
 
 func open_player() -> Node:

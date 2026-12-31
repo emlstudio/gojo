@@ -28,6 +28,7 @@ struct ScriptMethod {
     std::vector<std::string> parameters;  // as another script could declare them
     std::string returns;             // or empty
     int line = 0;
+    bool callback = false;  // Godot itself calls it
 };
 
 struct ScriptSignal {
@@ -42,6 +43,10 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
 
 std::vector<ScriptSignal> script_signals(const std::string &text, const std::string &script, const std::set<std::string> &classes,
         std::vector<Diagnostic> &warnings);
+
+// The same code with the indents of its descriptions, the text in """ at the start of a line, made
+// tabs or spaces like those of the code.
+std::string even_indents(const std::string &text);
 
 // The text of a new script file.
 std::string script_template(const std::string &class_name, const std::string &base);

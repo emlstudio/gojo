@@ -120,7 +120,12 @@ TEST_CASE("the calls Gojo makes") {
     CHECK(insert_of(c, "process") == "process(mut self, delta: Float64):");
     CHECK(insert_of(c, "physics_process") == "physics_process(mut self, delta: Float64):");
     CHECK(insert_of(c, "unhandled_input") == "unhandled_input(mut self, event: InputEvent):");
+    CHECK(insert_of(c, "notification") == "notification(mut self, what: Int):");
+    CHECK(!has(c, "draw"));
+    c = at("from godot import *\nstruct A(Script):\n\tvar node: Button\n\tdef |\n");
     CHECK(insert_of(c, "draw") == "draw(mut self):");
+    CHECK(insert_of(c, "toggled") == "toggled(mut self, toggled_on: Bool):");
+    CHECK(insert_of(c, "can_drop_data") == "can_drop_data(mut self, at_position: Vector2, data: Variant) -> Bool:");
     CHECK(!has(at("struct A(Script):\n    def ready(mut self):\n        pass\n    def |\n"), "ready"));
 }
 

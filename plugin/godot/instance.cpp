@@ -18,7 +18,7 @@ using namespace godot;
 
 namespace gojo {
 
-enum { PROCESS = 1, PHYSICS_PROCESS = 2, UNHANDLED_INPUT = 4, DRAW = 8, INPUT = 16 };
+enum { PROCESS = 1, PHYSICS_PROCESS = 2, UNHANDLED_INPUT = 4, DRAW = 8, INPUT = 16, SHORTCUT_INPUT = 32, UNHANDLED_KEY_INPUT = 64 };
 
 static GojoInstance *self(GDExtensionScriptInstanceDataPtr p) { return static_cast<GojoInstance *>(p); }
 static const StringName &name_at(GDExtensionConstStringNamePtr p) { return *static_cast<const StringName *>(p); }
@@ -96,7 +96,7 @@ static void call_func(GDExtensionScriptInstanceDataPtr p, GDExtensionConstString
     *static_cast<Variant *>(ret) = self(p)->call(name_at(method), (const Variant **)(args), count, *error);
 }
 
-static void notification(GDExtensionScriptInstanceDataPtr, int32_t, GDExtensionBool) {}
+static void notification(GDExtensionScriptInstanceDataPtr p, int32_t what, GDExtensionBool) { self(p)->notify(what); }
 static GDExtensionObjectPtr get_script(GDExtensionScriptInstanceDataPtr p) { return self(p)->script->_owner; }
 static GDExtensionBool is_placeholder(GDExtensionScriptInstanceDataPtr) { return false; }
 static GDExtensionScriptLanguagePtr get_language(GDExtensionScriptInstanceDataPtr) { return GojoLanguage::get()->_owner; }
@@ -278,10 +278,12 @@ void GojoInstance::stop() {
 bool GojoInstance::has_method(const StringName &method) const { return method == StringName("_ready") || (info && info->find_method(method)); }
 
 uint8_t GojoInstance::callbacks() const {
-    static const std::pair<const char *, uint8_t> names[] = { { "process", PROCESS }, { "physics_process", PHYSICS_PROCESS }, { "input", INPUT }, { "unhandled_input", UNHANDLED_INPUT }, { "draw", DRAW } };
+    static const std::pair<const char *, uint8_t> names[] = { { "shortcut_input", SHORTCUT_INPUT }, { "unhandled_key_input", UNHANDLED_KEY_INPUT },
+        { "process", PROCESS }, { "physics_process", PHYSICS_PROCESS }, { "input", INPUT }, { "unhandled_input", UNHANDLED_INPUT }, { "draw", DRAW } };
     uint8_t found = 0;
     for (const auto &[name, bit] : names) {
-        found |= info && info->find_method(name) ? bit : 0;
+        const Method *method = info ? info->find_method(name) : nullptr;
+        found |= method && method->godot_name != method->name ? bit : 0;
     }
     return found;
 }
@@ -303,6 +305,12 @@ void GojoInstance::tell_callbacks() {
     }
     if (node && changed & UNHANDLED_INPUT) {
         node->set_process_unhandled_input(now & UNHANDLED_INPUT);
+    }
+    if (node && changed & SHORTCUT_INPUT) {
+        node->set_process_shortcut_input(now & SHORTCUT_INPUT);
+    }
+    if (node && changed & UNHANDLED_KEY_INPUT) {
+        node->set_process_unhandled_key_input(now & UNHANDLED_KEY_INPUT);
     }
     CanvasItem *item = Object::cast_to<CanvasItem>(owner);
     if (item && (now | changed) & DRAW) {
@@ -362,6 +370,13 @@ bool GojoInstance::get(const StringName &name, Variant &value) const {
     }
     value = to_variant(v);
     return true;
+}
+
+void GojoInstance::notify(int32_t what) {
+    static const StringName name("_notification");
+    if (const Method *method = data ? info->find_method(name) : nullptr) {
+        call_method(*method, { what });
+    }
 }
 
 Variant GojoInstance::call(const StringName &name, const Variant **args, int64_t count, GDExtensionCallError &error) {

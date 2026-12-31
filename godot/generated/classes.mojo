@@ -2441,6 +2441,7 @@ trait AnimatedTextureMethods(Texture2DMethods):
 
 struct AnimatedTexture(AnimatedTextureMethods):
     var id: UInt64
+    comptime MAX_FRAMES: Int = 256
 
     def __init__(out self):
         self.id = 0
@@ -4395,6 +4396,12 @@ trait AnimationNodeBlendTreeMethods(AnimationRootNodeMethods):
 
 struct AnimationNodeBlendTree(AnimationNodeBlendTreeMethods):
     var id: UInt64
+    comptime CONNECTION_OK: Int = 0
+    comptime CONNECTION_ERROR_NO_INPUT: Int = 1
+    comptime CONNECTION_ERROR_NO_INPUT_INDEX: Int = 2
+    comptime CONNECTION_ERROR_NO_OUTPUT: Int = 3
+    comptime CONNECTION_ERROR_SAME_NODE: Int = 4
+    comptime CONNECTION_ERROR_CONNECTION_EXISTS: Int = 5
 
     def __init__(out self):
         self.id = 0
@@ -9764,6 +9771,7 @@ struct AudioStreamInteractive(AudioStreamInteractiveMethods):
     comptime AUTO_ADVANCE_DISABLED: Int = 0
     comptime AUTO_ADVANCE_ENABLED: Int = 1
     comptime AUTO_ADVANCE_RETURN_TO_HOLD: Int = 2
+    comptime CLIP_ANY: Int = -1
 
     def __init__(out self):
         self.id = 0
@@ -10309,6 +10317,7 @@ trait AudioStreamPlaybackPolyphonicMethods(AudioStreamPlaybackMethods):
 
 struct AudioStreamPlaybackPolyphonic(AudioStreamPlaybackPolyphonicMethods):
     var id: UInt64
+    comptime INVALID_ID: Int = -1
 
     def __init__(out self):
         self.id = 0
@@ -11128,6 +11137,7 @@ trait AudioStreamPlaylistMethods(AudioStreamMethods):
 
 struct AudioStreamPlaylist(AudioStreamPlaylistMethods):
     var id: UInt64
+    comptime MAX_STREAMS: Int = 64
 
     def __init__(out self):
         self.id = 0
@@ -11388,6 +11398,7 @@ trait AudioStreamSynchronizedMethods(AudioStreamMethods):
 
 struct AudioStreamSynchronized(AudioStreamSynchronizedMethods):
     var id: UInt64
+    comptime MAX_STREAMS: Int = 32
 
     def __init__(out self):
         self.id = 0
@@ -17620,6 +17631,13 @@ struct CanvasItem(CanvasItemMethods):
     comptime OVERSAMPLING_WITH_SCALE_DISABLED: Int = 1
     comptime OVERSAMPLING_WITH_SCALE_ENABLED: Int = 2
     comptime OVERSAMPLING_WITH_SCALE_MAX: Int = 3
+    comptime NOTIFICATION_TRANSFORM_CHANGED: Int = 2000
+    comptime NOTIFICATION_LOCAL_TRANSFORM_CHANGED: Int = 35
+    comptime NOTIFICATION_DRAW: Int = 30
+    comptime NOTIFICATION_VISIBILITY_CHANGED: Int = 31
+    comptime NOTIFICATION_ENTER_CANVAS: Int = 32
+    comptime NOTIFICATION_EXIT_CANVAS: Int = 33
+    comptime NOTIFICATION_WORLD_2D_CHANGED: Int = 36
 
     def __init__(out self):
         self.id = 0
@@ -22123,6 +22141,8 @@ trait ContainerMethods(ControlMethods):
 
 struct Container(ContainerMethods):
     var id: UInt64
+    comptime NOTIFICATION_PRE_SORT_CHILDREN: Int = 50
+    comptime NOTIFICATION_SORT_CHILDREN: Int = 51
 
     def __init__(out self):
         self.id = 0
@@ -23172,6 +23192,17 @@ struct Control(ControlMethods):
     comptime TEXT_DIRECTION_AUTO: Int = 0
     comptime TEXT_DIRECTION_LTR: Int = 1
     comptime TEXT_DIRECTION_RTL: Int = 2
+    comptime NOTIFICATION_RESIZED: Int = 40
+    comptime NOTIFICATION_MOUSE_ENTER: Int = 41
+    comptime NOTIFICATION_MOUSE_EXIT: Int = 42
+    comptime NOTIFICATION_MOUSE_ENTER_SELF: Int = 60
+    comptime NOTIFICATION_MOUSE_EXIT_SELF: Int = 61
+    comptime NOTIFICATION_FOCUS_ENTER: Int = 43
+    comptime NOTIFICATION_FOCUS_EXIT: Int = 44
+    comptime NOTIFICATION_THEME_CHANGED: Int = 45
+    comptime NOTIFICATION_SCROLL_BEGIN: Int = 47
+    comptime NOTIFICATION_SCROLL_END: Int = 48
+    comptime NOTIFICATION_LAYOUT_DIRECTION_CHANGED: Int = 49
 
     def __init__(out self):
         self.id = 0
@@ -28241,6 +28272,11 @@ struct ENetPacketPeer(ENetPacketPeerMethods):
     comptime PEER_PACKET_THROTTLE_ACCELERATION: Int = 11
     comptime PEER_PACKET_THROTTLE_DECELERATION: Int = 12
     comptime PEER_PACKET_THROTTLE_INTERVAL: Int = 13
+    comptime PACKET_LOSS_SCALE: Int = 65536
+    comptime PACKET_THROTTLE_SCALE: Int = 32
+    comptime FLAG_RELIABLE: Int = 1
+    comptime FLAG_UNSEQUENCED: Int = 2
+    comptime FLAG_UNRELIABLE_FRAGMENT: Int = 8
 
     def __init__(out self):
         self.id = 0
@@ -34874,6 +34910,10 @@ struct GLTFState(GLTFStateMethods):
     comptime HANDLE_BINARY_IMAGE_MODE_EXTRACT_TEXTURES: Int = 1
     comptime HANDLE_BINARY_IMAGE_MODE_EMBED_AS_BASISU: Int = 2
     comptime HANDLE_BINARY_IMAGE_MODE_EMBED_AS_UNCOMPRESSED: Int = 3
+    comptime HANDLE_BINARY_DISCARD_TEXTURES: Int = 0
+    comptime HANDLE_BINARY_EXTRACT_TEXTURES: Int = 1
+    comptime HANDLE_BINARY_EMBED_AS_BASISU: Int = 2
+    comptime HANDLE_BINARY_EMBED_AS_UNCOMPRESSED: Int = 3
 
     def __init__(out self):
         self.id = 0
@@ -35714,6 +35754,7 @@ struct GPUParticles3D(GPUParticles3DMethods):
     comptime TRANSFORM_ALIGN_Y_TO_VELOCITY: Int = 2
     comptime TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY: Int = 3
     comptime TRANSFORM_ALIGN_LOCAL_BILLBOARD: Int = 4
+    comptime MAX_DRAW_PASSES: Int = 4
 
     def __init__(out self):
         self.id = 0
@@ -38365,6 +38406,7 @@ struct GridMap(GridMapMethods):
     comptime DEBUG_VISIBILITY_MODE_DEFAULT: Int = 0
     comptime DEBUG_VISIBILITY_MODE_FORCE_SHOW: Int = 1
     comptime DEBUG_VISIBILITY_MODE_FORCE_HIDE: Int = 2
+    comptime INVALID_CELL_ITEM: Int = -1
 
     def __init__(out self):
         self.id = 0
@@ -39839,6 +39881,8 @@ struct Image(ImageMethods):
     comptime COMPRESS_SOURCE_NORMAL: Int = 2
     comptime ASTC_FORMAT_4x4: Int = 0
     comptime ASTC_FORMAT_8x8: Int = 1
+    comptime MAX_WIDTH: Int = 16777216
+    comptime MAX_HEIGHT: Int = 16777216
 
     def __init__(out self):
         self.id = 0
@@ -41167,6 +41211,9 @@ trait InputEventMethods(ResourceMethods):
 
 struct InputEvent(InputEventMethods):
     var id: UInt64
+    comptime DEVICE_ID_EMULATION: Int = -1
+    comptime DEVICE_ID_KEYBOARD: Int = 16
+    comptime DEVICE_ID_MOUSE: Int = 32
 
     def __init__(out self):
         self.id = 0
@@ -47363,6 +47410,18 @@ trait MainLoopMethods(ObjectMethods):
 
 struct MainLoop(MainLoopMethods):
     var id: UInt64
+    comptime NOTIFICATION_OS_MEMORY_WARNING: Int = 2009
+    comptime NOTIFICATION_TRANSLATION_CHANGED: Int = 2010
+    comptime NOTIFICATION_WM_ABOUT: Int = 2011
+    comptime NOTIFICATION_CRASH: Int = 2012
+    comptime NOTIFICATION_OS_IME_UPDATE: Int = 2013
+    comptime NOTIFICATION_APPLICATION_RESUMED: Int = 2014
+    comptime NOTIFICATION_APPLICATION_PAUSED: Int = 2015
+    comptime NOTIFICATION_APPLICATION_FOCUS_IN: Int = 2016
+    comptime NOTIFICATION_APPLICATION_FOCUS_OUT: Int = 2017
+    comptime NOTIFICATION_TEXT_SERVER_CHANGED: Int = 2018
+    comptime NOTIFICATION_APPLICATION_PIP_MODE_ENTERED: Int = 2019
+    comptime NOTIFICATION_APPLICATION_PIP_MODE_EXITED: Int = 2020
 
     def __init__(out self):
         self.id = 0
@@ -47559,6 +47618,8 @@ trait MaterialMethods(ResourceMethods):
 
 struct Material(MaterialMethods):
     var id: UInt64
+    comptime RENDER_PRIORITY_MAX: Int = 127
+    comptime RENDER_PRIORITY_MIN: Int = -128
 
     def __init__(out self):
         self.id = 0
@@ -49761,6 +49822,8 @@ struct MultiplayerPeer(MultiplayerPeerMethods):
     comptime TRANSFER_MODE_UNRELIABLE: Int = 0
     comptime TRANSFER_MODE_UNRELIABLE_ORDERED: Int = 1
     comptime TRANSFER_MODE_RELIABLE: Int = 2
+    comptime TARGET_PEER_BROADCAST: Int = 0
+    comptime TARGET_PEER_SERVER: Int = 1
 
     def __init__(out self):
         self.id = 0
@@ -56486,6 +56549,55 @@ struct Node(NodeMethods):
     comptime AUTO_TRANSLATE_MODE_INHERIT: Int = 0
     comptime AUTO_TRANSLATE_MODE_ALWAYS: Int = 1
     comptime AUTO_TRANSLATE_MODE_DISABLED: Int = 2
+    comptime NOTIFICATION_ENTER_TREE: Int = 10
+    comptime NOTIFICATION_EXIT_TREE: Int = 11
+    comptime NOTIFICATION_MOVED_IN_PARENT: Int = 12
+    comptime NOTIFICATION_READY: Int = 13
+    comptime NOTIFICATION_PAUSED: Int = 14
+    comptime NOTIFICATION_UNPAUSED: Int = 15
+    comptime NOTIFICATION_PHYSICS_PROCESS: Int = 16
+    comptime NOTIFICATION_PROCESS: Int = 17
+    comptime NOTIFICATION_PARENTED: Int = 18
+    comptime NOTIFICATION_UNPARENTED: Int = 19
+    comptime NOTIFICATION_SCENE_INSTANTIATED: Int = 20
+    comptime NOTIFICATION_DRAG_BEGIN: Int = 21
+    comptime NOTIFICATION_DRAG_END: Int = 22
+    comptime NOTIFICATION_PATH_RENAMED: Int = 23
+    comptime NOTIFICATION_CHILD_ORDER_CHANGED: Int = 24
+    comptime NOTIFICATION_INTERNAL_PROCESS: Int = 25
+    comptime NOTIFICATION_INTERNAL_PHYSICS_PROCESS: Int = 26
+    comptime NOTIFICATION_POST_ENTER_TREE: Int = 27
+    comptime NOTIFICATION_DISABLED: Int = 28
+    comptime NOTIFICATION_ENABLED: Int = 29
+    comptime NOTIFICATION_RESET_PHYSICS_INTERPOLATION: Int = 2001
+    comptime NOTIFICATION_EDITOR_PRE_SAVE: Int = 9001
+    comptime NOTIFICATION_EDITOR_POST_SAVE: Int = 9002
+    comptime NOTIFICATION_WM_MOUSE_ENTER: Int = 1002
+    comptime NOTIFICATION_WM_MOUSE_EXIT: Int = 1003
+    comptime NOTIFICATION_WM_WINDOW_FOCUS_IN: Int = 1004
+    comptime NOTIFICATION_WM_WINDOW_FOCUS_OUT: Int = 1005
+    comptime NOTIFICATION_WM_CLOSE_REQUEST: Int = 1006
+    comptime NOTIFICATION_WM_GO_BACK_REQUEST: Int = 1007
+    comptime NOTIFICATION_WM_SIZE_CHANGED: Int = 1008
+    comptime NOTIFICATION_WM_DPI_CHANGE: Int = 1009
+    comptime NOTIFICATION_VP_MOUSE_ENTER: Int = 1010
+    comptime NOTIFICATION_VP_MOUSE_EXIT: Int = 1011
+    comptime NOTIFICATION_WM_POSITION_CHANGED: Int = 1012
+    comptime NOTIFICATION_WM_OUTPUT_MAX_LINEAR_VALUE_CHANGED: Int = 1013
+    comptime NOTIFICATION_OS_MEMORY_WARNING: Int = 2009
+    comptime NOTIFICATION_TRANSLATION_CHANGED: Int = 2010
+    comptime NOTIFICATION_WM_ABOUT: Int = 2011
+    comptime NOTIFICATION_CRASH: Int = 2012
+    comptime NOTIFICATION_OS_IME_UPDATE: Int = 2013
+    comptime NOTIFICATION_APPLICATION_RESUMED: Int = 2014
+    comptime NOTIFICATION_APPLICATION_PAUSED: Int = 2015
+    comptime NOTIFICATION_APPLICATION_FOCUS_IN: Int = 2016
+    comptime NOTIFICATION_APPLICATION_FOCUS_OUT: Int = 2017
+    comptime NOTIFICATION_TEXT_SERVER_CHANGED: Int = 2018
+    comptime NOTIFICATION_APPLICATION_PIP_MODE_ENTERED: Int = 2019
+    comptime NOTIFICATION_APPLICATION_PIP_MODE_EXITED: Int = 2020
+    comptime NOTIFICATION_ACCESSIBILITY_UPDATE: Int = 3000
+    comptime NOTIFICATION_ACCESSIBILITY_INVALIDATE: Int = 3001
 
     def __init__(out self):
         self.id = 0
@@ -57071,6 +57183,11 @@ struct Node3D(Node3DMethods):
     comptime ROTATION_EDIT_MODE_EULER: Int = 0
     comptime ROTATION_EDIT_MODE_QUATERNION: Int = 1
     comptime ROTATION_EDIT_MODE_BASIS: Int = 2
+    comptime NOTIFICATION_TRANSFORM_CHANGED: Int = 2000
+    comptime NOTIFICATION_ENTER_WORLD: Int = 41
+    comptime NOTIFICATION_EXIT_WORLD: Int = 42
+    comptime NOTIFICATION_VISIBILITY_CHANGED: Int = 43
+    comptime NOTIFICATION_LOCAL_TRANSFORM_CHANGED: Int = 44
 
     def __init__(out self):
         self.id = 0
@@ -58291,6 +58408,9 @@ struct Object(ObjectMethods):
     comptime CONNECT_ONE_SHOT: Int = 4
     comptime CONNECT_REFERENCE_COUNTED: Int = 8
     comptime CONNECT_APPEND_SOURCE_OBJECT: Int = 16
+    comptime NOTIFICATION_POSTINITIALIZE: Int = 0
+    comptime NOTIFICATION_PREDELETE: Int = 1
+    comptime NOTIFICATION_EXTENSION_RELOADED: Int = 2
 
     def __init__(out self):
         self.id = 0
@@ -73401,6 +73521,7 @@ trait RDFramebufferPassMethods(RefCountedMethods):
 
 struct RDFramebufferPass(RDFramebufferPassMethods):
     var id: UInt64
+    comptime ATTACHMENT_UNUSED: Int = -1
 
     def __init__(out self):
         self.id = 0
@@ -78447,6 +78568,8 @@ struct RenderingDevice(RenderingDeviceMethods):
     comptime DRAW_IGNORE_STENCIL: Int = 524288
     comptime DRAW_CLEAR_ALL: Int = 327935
     comptime DRAW_IGNORE_ALL: Int = 720640
+    comptime INVALID_ID: Int = -1
+    comptime INVALID_FORMAT_ID: Int = -1
 
     def __init__(out self):
         self.id = 0
@@ -87930,6 +88053,7 @@ struct Skeleton3D(Skeleton3DMethods):
     comptime MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS: Int = 0
     comptime MODIFIER_CALLBACK_MODE_PROCESS_IDLE: Int = 1
     comptime MODIFIER_CALLBACK_MODE_PROCESS_MANUAL: Int = 2
+    comptime NOTIFICATION_UPDATE_SKELETON: Int = 50
 
     def __init__(out self):
         self.id = 0
@@ -102909,6 +103033,9 @@ struct TileSetAtlasSource(TileSetAtlasSourceMethods):
     comptime TILE_ANIMATION_MODE_DEFAULT: Int = 0
     comptime TILE_ANIMATION_MODE_RANDOM_START_TIMES: Int = 1
     comptime TILE_ANIMATION_MODE_MAX: Int = 2
+    comptime TRANSFORM_FLIP_H: Int = 4096
+    comptime TRANSFORM_FLIP_V: Int = 8192
+    comptime TRANSFORM_TRANSPOSE: Int = 16384
 
     def __init__(out self):
         self.id = 0
@@ -108760,6 +108887,8 @@ struct VisualShader(VisualShaderMethods):
     comptime VARYING_TYPE_BOOLEAN: Int = 6
     comptime VARYING_TYPE_TRANSFORM: Int = 7
     comptime VARYING_TYPE_MAX: Int = 8
+    comptime NODE_ID_INVALID: Int = -1
+    comptime NODE_ID_OUTPUT: Int = 0
 
     def __init__(out self):
         self.id = 0
@@ -116545,6 +116674,8 @@ struct Window(WindowMethods):
     comptime WINDOW_INITIAL_POSITION_CENTER_OTHER_SCREEN: Int = 3
     comptime WINDOW_INITIAL_POSITION_CENTER_SCREEN_WITH_MOUSE_FOCUS: Int = 4
     comptime WINDOW_INITIAL_POSITION_CENTER_SCREEN_WITH_KEYBOARD_FOCUS: Int = 5
+    comptime NOTIFICATION_VISIBILITY_CHANGED: Int = 30
+    comptime NOTIFICATION_THEME_CHANGED: Int = 32
 
     def __init__(out self):
         self.id = 0

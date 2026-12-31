@@ -17,7 +17,7 @@ func run() -> void:
 	var player := open_player()
 	check(player.get("speed") == 3.0, "before the first build, the scene's values are kept: %s" % player.get("speed"))
 	check(await until(func(): return current() == 1), "opening the project builds it")
-	check(await until(func(): return "speed" in shown(player)), "then the Inspector shows speed: %s" % [shown(player)])
+	check(await until(func(): return "speed" in shown(player) and player.get_script().get_property_default_value("speed") != null), "then the Inspector shows speed: %s" % [shown(player)])
 	check(not "_time" in shown(player), "but not _time")
 	check(player.get("speed") == 3.0, "with the scene's value")
 	check(player.get_script().get_property_default_value("speed") == 5.0, "and the script's default")
@@ -31,7 +31,7 @@ func run() -> void:
 	check(player.get("speed") == 9.0, "reloading the scene keeps it")
 
 	save(good.replace("    var _time: Float64\n", "    var lift: Float64\n    var _time: Float64\n").replace("        self._time = 0.0\n", "        self.lift = 0.5\n        self._time = 0.0\n"))
-	check(await until(func(): return "lift" in shown(player)), "a new field appears by itself")
+	check(await until(func(): return "lift" in shown(player) and player.get("lift") != null), "a new field appears by itself")
 	check(player.get("lift") == 0.5, "with its default")
 	check(player.get("speed") == 9.0, "and speed is kept")
 
@@ -105,7 +105,7 @@ func run() -> void:
 
 	print("EXPECT_ERROR Parameter \"t\" is null")
 	save(good.replace("    var _time: Float64\n", "    var _time: Float64\n    var friends: List[Label]\n    var skins: List[Texture2D]\n    var numbers: List[Int]\n    var rows: List[List[Int]]\n    var tweens: List[Tween]\n    var stats: Dictionary\n    var tint: Color\n").replace("        self._time = 0.0\n", "        self._time = 0.0\n        self.friends = List[Label]()\n        self.skins = List[Texture2D]()\n        self.numbers = [1, 2]\n        self.rows = List[List[Int]]()\n        self.tweens = List[Tween]()\n        self.stats = Dictionary()\n        self.tint = Color(1, 0, 0, 1)\n"))
-	check(await until(func(): return "friends" in shown(player)), "fields for lists appear: %s" % [shown(player)])
+	check(await until(func(): return "friends" in shown(player) and player.get("tint") == Color.RED), "fields for lists appear: %s" % [shown(player)])
 	for p in player.get_property_list():
 		hints[p.name] = [p.type, p.hint, p.hint_string]
 	check(hints.friends == [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "%d/%d:Label" % [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE]], "offering nodes: %s" % [hints.friends])
@@ -138,6 +138,7 @@ func run() -> void:
 	var output := []
 	OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)
 	check("libgojo" in output[0] and not ".godot/gojo/build" in output[0], "the editor never loads a script library")
+	await indents()
 	print("TEST DONE")
 	get_tree().quit()
 
@@ -195,3 +196,28 @@ func until(condition: Callable, seconds := 15.0) -> bool:
 
 func check(ok: bool, what: String) -> void:
 	print("ok: " if ok else "FAILED: ", what)
+
+
+# When it saves, Godot changes the indents of every open script to tabs, or what its settings say, but
+# not those of text in """. Mojo takes only one kind.
+func indents() -> void:
+	var editor := EditorInterface.get_script_editor()
+	var text := "struct Words:\n    \"\"\"What it is for.\"\"\"\n\n    var x: Int\n\n    def a(self):\n        \"\"\"What it does.\"\"\"\n        pass\n"
+	var pages := {}
+	for path in ["res://scripts/one.mojo", "res://scripts/two.mojo"]:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(text)
+		file.close()
+		EditorInterface.edit_script(load(path))
+		await until(func(): return editor.get_current_script() and editor.get_current_script().resource_path == path)
+		pages[path] = editor.get_current_editor().get_base_editor()
+	for tabs in [true, false]:
+		for code: CodeEdit in pages.values():
+			code.indent_use_spaces = not tabs  # not in the settings, which are those of whoever runs this
+		editor.save_all_scripts()
+		var wanted := text.replace("    ", "\t") if tabs else text
+		for path in pages:
+			var saved := FileAccess.get_file_as_string(path)
+			check(saved == wanted, "saving gives %s one kind of indents: %s" % [path, saved.c_escape()])
+			check(pages[path].text == wanted, "also in the script editor: %s" % pages[path].text.c_escape())
+			check(pages[path].get_version() == pages[path].get_saved_version(), "which has nothing left to save")

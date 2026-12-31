@@ -4,6 +4,9 @@
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
+#include <godot_cpp/classes/scene_tree_timer.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 
 using namespace godot;
@@ -85,6 +88,29 @@ void GojoInstance::check_connections() const {
         if (!problem.is_empty()) {
             ScriptHost::get()->report_once(problem);
         }
+    }
+}
+
+void gojo_host_after(double seconds, uint64_t id, const GojoValue *method_text) {
+    StringName name = name_in(method_text);
+    Object *object = id ? ObjectDB::get_instance(id) : nullptr;
+    SceneTree *tree = Object::cast_to<SceneTree>(Engine::get_singleton()->get_main_loop());
+    GojoInstance *script = object ? GojoInstance::on(object) : nullptr;
+    const Method *method = script && script->info ? script->info->find_method(name) : nullptr;
+    if (!object || !tree) {
+        ERR_PRINT(vformat("Godot.after can't call %s: %s", name, object ? "there is no scene tree" : "its object is gone"));
+    } else if (!method && !object->has_method(name)) {
+        ERR_PRINT(vformat("Godot.after: %s has no method %s", script ? "res://" + script->script->file() : "this " + object->get_class(), name));
+    } else if (method && !method->types.empty()) {
+        ERR_PRINT(vformat("Godot.after: %s in res://%s takes %s, but it is called with nothing", name, script->script->file(), listed(method->types)));
+    } else {
+        // A node that runs while the game is paused has its delays go on too.
+        Node *node = Object::cast_to<Node>(object);
+        while (node && node->get_process_mode() == Node::PROCESS_MODE_INHERIT) {
+            node = node->get_parent();
+        }
+        bool always = node && (node->get_process_mode() == Node::PROCESS_MODE_ALWAYS || node->get_process_mode() == Node::PROCESS_MODE_WHEN_PAUSED);
+        tree->create_timer(seconds, always)->connect("timeout", Callable(object, name));
     }
 }
 

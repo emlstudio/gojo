@@ -62,7 +62,7 @@ TEST_CASE("names Mojo can't import are refused, and other scripts still staged")
 }
 
 static std::vector<ScriptMethod> methods_of(const std::string &body, std::vector<Diagnostic> &warnings) {
-    static const std::set<std::string> classes = { "Area2D", "Node2D", "Timer" };
+    static const std::set<std::string> classes = { "Area2D", "Node2D", "Timer", "InputEvent", "PhysicsDirectBodyState2D" };
     return script_methods("from godot import *\n\nstruct A(Script):\n    var node: Node2D\n\n" + body, "A", classes, warnings);
 }
 
@@ -281,4 +281,40 @@ TEST_CASE("a script can be a global class") {
     std::string text = "# @global_class\nstruct Enemy(Script):\n    var node: Node2D\n";
     Stage stage = make_stage({ { "a.mojo", text }, { "b.mojo", text } }, { "Node2D" });
     CHECK(std::any_of(stage.errors.begin(), stage.errors.end(), [](const Diagnostic &d) { return d.path == "b.mojo" && d.warning && d.message.find("global class") != std::string::npos; }));
+}
+
+TEST_CASE("Godot's other callbacks go by the kind of node") {
+    std::vector<Diagnostic> warnings;
+    auto on = [&](const std::string &node, const std::string &body) {
+        warnings.clear();
+        return script_methods("struct A(Script):\n    var node: " + node + "\n\n" + body, "A", { "InputEvent" }, warnings);
+    };
+    std::string pressed = "    def pressed(mut self):\n        pass\n";
+    REQUIRE(on("CheckBox", pressed).size() == 1);
+    CHECK(on("CheckBox", pressed)[0].callback);
+    CHECK_FALSE(on("Label", pressed)[0].callback);
+    CHECK(on("Label", "    def get_drag_data(mut self, at: Vector2) -> Variant:\n        return Variant()\n")[0].callback);
+    CHECK(on("Node", "    def notification(mut self, what: Int):\n        pass\n")[0].callback);
+    CHECK(warnings.empty());
+    auto other = on("Button", "    def pressed(mut self, n: Int):\n        pass\n");
+    REQUIRE(other.size() == 1);
+    CHECK_FALSE(other[0].callback);
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].message == "Godot won't call this pressed by itself: for that it has to be `def pressed(mut self)`");
+    CHECK_FALSE(on("Label", "    def has_point(self, at: Vector2):\n        pass\n")[0].callback);
+    CHECK(warnings[0].message.find("-> Bool") != std::string::npos);
+}
+
+TEST_CASE("descriptions get the indents of the code around them") {
+    std::string mixed = "struct A(Script):\n    \"\"\"One line.\"\"\"\n\n\tvar x: Int\n\n\tdef a(self):\n        \"\"\"More\n          of it.\n        \"\"\"\n\t\tpass\n";
+    std::string tabs = "struct A(Script):\n\t\"\"\"One line.\"\"\"\n\n\tvar x: Int\n\n\tdef a(self):\n\t\t\"\"\"More\n\t\t  of it.\n\t\t\"\"\"\n\t\tpass\n";
+    CHECK(even_indents(mixed) == tabs);
+    CHECK(even_indents(tabs) == tabs);
+    std::string spaces = "def a():\n    \"\"\"What.\"\"\"\n    pass\n";
+    CHECK(even_indents(spaces) == spaces);
+    CHECK(even_indents("def a():\n\t'''What.'''\n    pass\n") == "def a():\n    '''What.'''\n    pass\n");
+    // Text that a script uses isn't a description.
+    std::string data = "def a():\n\tvar x = \"\"\"one\n    two\n    \"\"\"\n\t# \"\"\"\n\tvar y = \"\"\"z\"\"\"\n\tpass\n";
+    CHECK(even_indents(data) == data);
+    CHECK(even_indents("") == "");
 }

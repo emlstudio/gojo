@@ -139,7 +139,7 @@ bool Description::load(const String &file, String &error) {
             Dictionary m = methods[j];
             String name = m["name"];
             static const std::set<String> callbacks = { "ready", "process", "physics_process", "input", "unhandled_input", "gui_input", "draw", "enter_tree", "exit_tree" };
-            bool callback = callbacks.count(name);
+            bool callback = m.get("callback", false) || callbacks.count(name);  // builds of an older Gojo don't say
             Method method{ j, StringName(name), StringName(callback ? "_" + name : name), types_in(m), gojo_type(m["returns"]), int(m["line"]) };
             script.methods.push_back(method);
         }

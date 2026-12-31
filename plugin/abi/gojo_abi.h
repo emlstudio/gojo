@@ -86,6 +86,8 @@ GOJO_EXPORT uint64_t gojo_host_dictionary_keys(uint64_t box);
 GOJO_EXPORT uint64_t gojo_host_call_boxed(int32_t method, uint64_t object_id, const GojoValue *args, int32_t count);
 GOJO_EXPORT uint64_t gojo_host_call_function(int32_t function, const GojoValue *args, int32_t count);
 // A method of an object, or of the running script if the object is 0.
+// Calls a method without arguments of an object after some seconds of the game.
+GOJO_EXPORT void gojo_host_after(double seconds, uint64_t object_id, const GojoValue *method);
 GOJO_EXPORT uint64_t gojo_host_callable(uint64_t object_id, const GojoValue *method);
 GOJO_EXPORT void gojo_host_retain(uint64_t object_id);
 GOJO_EXPORT void gojo_host_release(uint64_t object_id);

@@ -58,9 +58,9 @@ struct Enemy(Script):
   besides Mojo's own warning, Mojo may assume that nothing else changes `self` until the method returns,
   and a save would swap the code while the method is half done.
 
-- [ ] Task 4: Overridable methods
-- [ ] Task 5: `notification`
-- [ ] Task 6: `Godot.after`
+- [x] Task 4: Overridable methods
+- [x] Task 5: `notification`
+- [x] Task 6: `Godot.after`
 - [ ] Eric tries it
 
 ## Part 3: Multiplayer

@@ -35,7 +35,11 @@ struct Player(Script):
   one when a field should start as something else; it then has to set every field, `node` included.
 - Godot calls these methods, if a script has them: `ready`, `process(delta)`,
   `physics_process(delta)`, `input(event)`, `unhandled_input(event)`, `gui_input(event)`, `enter_tree`,
-  `exit_tree` and `draw`. Call Godot from a script's methods,
+  `exit_tree` and `draw`. It also calls the others that it has for the kind of node, by their names without
+  the `_`: `pressed` on a button, `integrate_forces` on a `RigidBody2D`, `get_drag_data` on a `Control`. After
+  `def`, autocomplete lists them. Their arguments have to be exactly Godot's, or else Gojo warns and Godot
+  doesn't call them. `notification(what)` gets everything else, such as `Node.NOTIFICATION_WM_CLOSE_REQUEST`
+  when the player closes the window. Call Godot from a script's methods,
   not from `__init__`, which also runs outside the game to find the fields' defaults.
 - Fields of type `Bool`, `Int`, `Float64`, `String`, `Dictionary` and Godot's own values, such as
   `Vector2` and `Color`, appear in the Inspector. So do fields for nodes and resources, such as `Label`,
@@ -46,6 +50,9 @@ struct Player(Script):
   in it. A mistake in one is a warning. Every field is shown without any, except those that start with `_`.
 - `# @global_class` above the struct puts the script in Add Node, or in New Resource if its `node` is a
   `Resource`, and `# @icon("res://enemy.svg")` gives it an icon there.
+- `Godot.after(2.0, self.node, "come_back")` calls a method without arguments two seconds later. There is no
+  `await`. The time stops while the game is paused, unless the node runs then too, and nothing happens if the
+  node is gone by then.
 - `Godot.print(...)` writes to Godot's Output panel. Mojo's own `print` only reaches the terminal.
 - Scripts import each other from the package `game`: `from game.scripts.player import Player`.
 - File and folder names must be valid Mojo names: `sea_gull.mojo`, not `sea-gull.mojo`.
@@ -206,7 +213,8 @@ Read it, or ask Modular, before you sell or publish a game.
 - macOS on Apple Silicon only, for the editor and for exported games.
 - No breakpoints in Godot's script editor. Autocomplete covers Godot's classes, the script itself,
   the other scripts' nodes and the common types of Mojo's library, but not your own modules.
-- No other callbacks than those listed above.
+- Playing sound and video works as usual. What a script can't do is be a new kind of `AudioStream`,
+  `AudioEffect`, `VideoStream` or `CompositorEffect`, because Godot runs those on other threads.
 - 4 of Godot's 14,863 methods are missing: `Tween.tween_await`, which takes a `Signal`, and three for
   C++ plugins, which take addresses.
 - The Inspector shows a `Dictionary` or `Variant` field, and a list of those, as empty until the scene

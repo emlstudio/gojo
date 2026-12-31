@@ -1,5 +1,6 @@
 #include "stage.h"
 
+#include "callbacks.h"
 #include "complete.h"
 
 #include <algorithm>
@@ -46,10 +47,9 @@ static std::string innermost(std::string type) {
     return type;
 }
 
-// What Godot calls, and with what.
-static const std::map<std::string, std::vector<std::string>> CALLBACKS = { { "ready", {} }, { "process", { "delta: Float64" } },
-    { "physics_process", { "delta: Float64" } }, { "input", { "event: InputEvent" } }, { "unhandled_input", { "event: InputEvent" } },
-    { "gui_input", { "event: InputEvent" } }, { "draw", {} }, { "enter_tree", {} }, { "exit_tree", {} } };
+// The callbacks that every script has from the trait Script. Others are methods like any other,
+// which Godot calls too if they are as it expects.
+static const std::set<std::string> INHERITED = { "ready", "process", "physics_process", "input", "unhandled_input", "gui_input", "draw", "enter_tree", "exit_tree" };
 
 static bool can_pass(const std::string &type, const Api &script, const std::set<std::string> &classes) {
     std::string inside = innermost(type);
@@ -62,6 +62,12 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
     read_api(api, text);
     auto passes = [&](const std::string &type) { return can_pass(type, api, classes); };
     std::vector<ScriptMethod> methods;
+    std::vector<Callback> callbacks;
+    for (const Member &m : api.types[script].members) {
+        if (m.kind == Member::Field && m.name == "node") {
+            callbacks = callbacks_of(m.type);
+        }
+    }
     std::set<std::string> seen;
     for (const Member &m : api.types[script].members) {
         if (m.kind != Member::Method || m.is_static || m.name[0] == '_') {
@@ -98,17 +104,19 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
         if (problem.empty() && !method.returns.empty() && !passes(method.returns)) {
             problem = "Gojo can't pass a " + method.returns;
         }
-        auto callback = CALLBACKS.find(m.name);
-        if (callback != CALLBACKS.end()) {
+        auto callback = std::find_if(callbacks.begin(), callbacks.end(), [&](const Callback &c) { return c.name == m.name; });
+        if (callback != callbacks.end()) {
             std::vector<std::string> wanted;
-            std::string signature = "def " + m.name + "(mut self";
-            for (const std::string &parameter : callback->second) {
+            for (const std::string &parameter : callback->parameters) {
                 wanted.push_back(declared_type(parameter));
-                signature += ", " + parameter;
             }
-            if (!problem.empty() || method.types != wanted) {
-                warnings.push_back({ "", m.line, 1, "Godot can't call this " + m.name + ": it has to be `" + signature + ")`", true });
-                continue;
+            method.callback = problem.empty() && method.types == wanted && method.returns == callback->returns;
+            if (!method.callback) {
+                bool own = !INHERITED.count(m.name);
+                warnings.push_back({ "", m.line, 1, (own ? "Godot won't call this " + m.name + " by itself: for that it has" : "Godot can't call this " + m.name + ": it has") + " to be `" + callback->signature() + "`", true });
+                if (!own || !problem.empty()) {
+                    continue;
+                }
             }
         } else if (!problem.empty()) {
             if (m.name.rfind("on_", 0) == 0) {
@@ -166,7 +174,7 @@ static std::string calls_json(const Entry &script, const Handles &handles) {
     std::string methods, signals;
     for (const ScriptMethod &m : script.methods) {
         methods += std::string(methods.empty() ? "" : ", ") + "{\"name\": \"" + m.name + "\", " + types_json(m.types, handles) + ", \"returns\": \"" +
-                godot_type(m.returns, handles) + "\", \"line\": " + std::to_string(m.line) + "}";
+                godot_type(m.returns, handles) + "\", \"line\": " + std::to_string(m.line) + (m.callback ? ", \"callback\": true}" : "}");
     }
     for (const ScriptSignal &g : script.signals) {
         signals += std::string(signals.empty() ? "" : ", ") + "{\"name\": \"" + g.name + "\", " + types_json(g.types, handles) + "}";
@@ -189,7 +197,7 @@ static std::string nodes_file(const std::vector<Entry> &scripts, const Handles &
                "    @staticmethod\n    def from_id(id: UInt64) -> Self:\n        return Self(borrowed=id)\n\n"
                "    @staticmethod\n    def class_name() -> String:\n        return \"" + script.base + "\"\n";
         for (const ScriptMethod &m : script.methods) {
-            if (CALLBACKS.count(m.name) || classes.has_method(script.base, m.name)) {
+            if (INHERITED.count(m.name) || classes.has_method(script.base, m.name)) {
                 continue;
             }
             std::string arguments, call = "call_script(self.id, \"" + m.name + "\"";
@@ -285,6 +293,70 @@ static std::string entry_file(const std::vector<Entry> &scripts, const Handles &
     return out + call_function(scripts);
 }
 
+std::string even_indents(const std::string &text) {
+    static const size_t WIDTH = 4;
+    std::vector<std::string> lines;
+    std::vector<bool> described;  // the lines of descriptions
+    char code = 0;                // what the code is indented with
+    std::string open;             // the quotes of a long string that hasn't ended
+    bool description = false;     // whether it is one
+    for (size_t start = 0; start <= text.size();) {
+        size_t end = std::min(text.find('\n', start), text.size());
+        std::string line = text.substr(start, end - start);
+        start = end + 1;
+        size_t first = line.find_first_not_of(" \t\r"), i = first;
+        bool inside = !open.empty() && description, code_line = open.empty();
+        while (i < line.size()) {
+            if (!open.empty()) {
+                size_t close = line.find(open, i);
+                i = close == std::string::npos ? close : close + 3;
+                open = close == std::string::npos ? open : "";
+            } else if (line[i] == '#') {
+                break;
+            } else if (line.compare(i, 3, "\"\"\"") == 0 || line.compare(i, 3, "'''") == 0) {
+                open = line.substr(i, 3);
+                description = i == first;
+                inside = inside || description;
+                i += 3;
+            } else if (line[i] == '"' || line[i] == '\'') {
+                char quote = line[i++];
+                while (i < line.size() && line[i] != quote) {
+                    i += line[i] == '\\' ? 2 : 1;
+                }
+                i++;
+            } else {
+                i++;
+            }
+        }
+        if (!code && code_line && !inside && first != std::string::npos && first > 0) {
+            code = line[0];
+        }
+        lines.push_back(std::move(line));
+        described.push_back(inside);
+    }
+    std::string out;
+    for (size_t n = 0; n < lines.size(); n++) {
+        std::string &line = lines[n];
+        size_t first = std::min(line.find_first_not_of(" \t"), line.size());
+        if (code && described[n] && first > 0) {
+            std::string indent;
+            for (size_t i = 0; i < first; i++) {
+                if (code == ' ' && line[i] == '\t') {
+                    indent.append(WIDTH, ' ');
+                } else if (code == '\t' && line.compare(i, WIDTH, std::string(WIDTH, ' ')) == 0) {
+                    indent += '\t';
+                    i += WIDTH - 1;
+                } else {
+                    indent += line[i];
+                }
+            }
+            line = indent + line.substr(first);
+        }
+        out += (n ? "\n" : "") + line;
+    }
+    return out;
+}
+
 std::string script_template(const std::string &class_name, const std::string &base) {
     return "from godot import *\n\n\nstruct " + class_name + "(Script):\n    var node: " + base +
             "\n\n    def ready(mut self):\n        pass\n\n    def process(mut self, delta: Float64):\n        pass\n";
@@ -369,7 +441,7 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
         script.methods = script_methods(script.text, script.name, passed, warnings);
         script.signals = script_signals(script.text, script.name, passed, warnings);
         for (const ScriptMethod &m : script.methods) {
-            if (!CALLBACKS.count(m.name) && classes.has_method(script.base, m.name)) {
+            if (!m.callback && classes.has_method(script.base, m.name)) {
                 warnings.push_back({ "", m.line, 1, m.name + " is also a method of " + script.base + ", so other scripts call that one", true });
             }
         }

@@ -46,6 +46,7 @@ struct GojoInstance {
     static bool any_running();
     bool busy() const { return deleted != nullptr; }
 
+    void notify(int32_t what);
     bool has_method(const godot::StringName &method) const;
     // Runs a method with arguments of the right types, then the calls that had to wait for it. A script's
     // methods never run inside each other, because Mojo relies on nothing else changing the script's

@@ -30,6 +30,7 @@ void gojo_host_dictionary_set(uint64_t, uint64_t, uint64_t) {}
 uint8_t gojo_host_dictionary_has(uint64_t, uint64_t) { return 0; }
 void gojo_host_dictionary_erase(uint64_t, uint64_t) {}
 uint64_t gojo_host_dictionary_keys(uint64_t) { return 0; }
+void gojo_host_after(double, uint64_t, const GojoValue *) {}
 uint64_t gojo_host_callable(uint64_t, const GojoValue *) { return 0; }
 uint64_t gojo_host_call_boxed(int32_t, uint64_t, const GojoValue *, int32_t) { return 0; }
 uint64_t gojo_host_call_function(int32_t, const GojoValue *, int32_t) { return 0; }

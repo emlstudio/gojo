@@ -45,7 +45,7 @@ TEST_CASE("describe lists supported fields with their defaults") {
           R"({"index": 1, "name": "speed", "type": "Float64", "default": 5.0, "hidden": false}, )"
           R"({"index": 2, "name": "title", "type": "String", "default": "gull", "hidden": false}, )"
           R"({"index": 3, "name": "_time", "type": "Float64", "default": 0.0, "hidden": true}], )"
-          R"("methods": [{"name": "process", "types": ["Float64"], "returns": "", "line": 16}], "signals": []}]})");
+          R"("methods": [{"name": "process", "types": ["Float64"], "returns": "", "line": 16, "callback": true}], "signals": []}]})");
 }
 
 TEST_CASE("set fields are used by process") {

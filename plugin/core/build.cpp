@@ -213,7 +213,7 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     if (!error.empty()) {
         return failed(error);
     }
-    Stage stage = make_stage(sources, classes);
+    Stage stage = make_stage(sources, classes, setup.breakpoints);
     write_stage(stage_dir, stage.files);
     std::vector<int> numbers = build_numbers(builds);
     int number = numbers.empty() ? 1 : numbers.back() + 1;
@@ -309,6 +309,20 @@ BuildResult build_scripts(const BuildSetup &setup, const std::vector<ScriptSourc
     BuildResult result;
     try {
         result = build(setup, sources);
+        if (setup.breakpoints && result.number == 0) {
+            // The mistake may be in the script, and then its line is right without them. Or else what was
+            // added doesn't compile, and the game has to run anyway.
+            BuildSetup plain = setup;
+            plain.breakpoints = false;
+            std::vector<Diagnostic> errors = std::move(result.errors);
+            result = build(plain, sources);
+            auto error = std::find_if(errors.begin(), errors.end(), [](const Diagnostic &d) { return !d.warning; });
+            if (result.number != 0 && error != errors.end()) {
+                error->message = "breakpoints don't work now, because Gojo can't add them to this code: " + error->message;
+                error->warning = true;
+                result.errors.push_back(*error);
+            }
+        }
     } catch (const fs::filesystem_error &e) {
         result = failed(e.what());
     }

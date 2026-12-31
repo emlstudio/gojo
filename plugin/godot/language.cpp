@@ -1,6 +1,7 @@
 #include "language.h"
 
 #include "complete.h"
+#include "debugger.h"
 #include "editor_plugin.h"
 #include "highlight.h"
 #include "host.h"
@@ -147,7 +148,35 @@ TypedArray<Dictionary> GojoLanguage::_get_built_in_templates(const StringName &o
     return list;
 }
 
+int32_t GojoLanguage::_debug_get_stack_level_count() const { return running_methods(); }
+int32_t GojoLanguage::_debug_get_stack_level_line(int32_t level) const { return running_method(level).line; }
+String GojoLanguage::_debug_get_stack_level_function(int32_t level) const { return running_method(level).name; }
+String GojoLanguage::_debug_get_stack_level_source(int32_t level) const { return running_method(level).path; }
+
+Dictionary GojoLanguage::_debug_get_stack_level_members(int32_t level, int32_t, int32_t) {
+    PackedStringArray names;
+    Array values;
+    GojoInstance *instance = running_method(level).instance;
+    for (const Field &field : instance && instance->info ? instance->info->fields : std::vector<Field>()) {
+        Variant value;
+        if (instance->get(field.name, value)) {
+            names.push_back(field.name);
+            values.push_back(value);
+        }
+    }
+    Dictionary found;
+    found["members"] = names;
+    found["values"] = values;
+    return found;
+}
+
+void *GojoLanguage::_debug_get_stack_level_instance(int32_t level) {
+    GojoInstance *instance = running_method(level).instance;
+    return instance ? instance->godots : nullptr;
+}
+
 void GojoLanguage::_frame() {
+    forget_breakpoints();
     if (!Engine::get_singleton()->is_editor_hint()) {
         ScriptHost::get()->poll();
     }

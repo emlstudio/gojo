@@ -161,7 +161,7 @@ void *GojoInstance::create(const Ref<GojoScript> &script, Object *owner) {
     }
     host->add(instance);
     static const GDExtensionScriptInstanceInfo3 functions = instance_info();
-    return gdextension_interface::script_instance_create3(&functions, instance);
+    return instance->godots = gdextension_interface::script_instance_create3(&functions, instance);
 }
 
 // The methods running now, the newest first. They all run on the main thread.
@@ -179,6 +179,15 @@ GojoInstance *GojoInstance::on(const Object *object) {
 }
 
 GojoInstance *GojoInstance::running() { return frames ? frames->instance : nullptr; }
+
+GojoInstance *GojoInstance::running_with(const void *data) {
+    for (Frame *f = frames; f; f = f->before) {
+        if (f->instance && f->instance->data == data) {
+            return f->instance;
+        }
+    }
+    return nullptr;
+}
 
 bool GojoInstance::any_running() { return frames != nullptr; }
 

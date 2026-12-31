@@ -89,6 +89,18 @@ GOJO_EXPORT uint64_t gojo_host_call_function(int32_t function, const GojoValue *
 // Calls a method without arguments of an object after some seconds of the game.
 GOJO_EXPORT void gojo_host_after(double seconds, uint64_t object_id, const GojoValue *method);
 GOJO_EXPORT uint64_t gojo_host_callable(uint64_t object_id, const GojoValue *method);
+// Scripts built for breakpoints use these. enter: a method begins; `script` is the address of the script's
+// struct if it is one of its methods, or 0. The texts are UTF-8 and stay the library's. The method keeps
+// `line` up to date in what it gets, and calls host_line before each line for which `ask` isn't 0. That is
+// quick enough for every line, which a call isn't. leave: it has ended.
+enum { GOJO_MOST_LINES = 65536 };  // in a file; `ask` has this many
+typedef struct {
+    const uint8_t *ask;
+    int64_t line;
+} GojoHere;
+GOJO_EXPORT GojoHere *gojo_host_enter(const char *path, int64_t path_length, const char *name, int64_t name_length, const void *script);
+GOJO_EXPORT void gojo_host_leave(GojoHere *here);
+GOJO_EXPORT void gojo_host_line(GojoHere *here);
 GOJO_EXPORT void gojo_host_retain(uint64_t object_id);
 GOJO_EXPORT void gojo_host_release(uint64_t object_id);
 #ifdef __cplusplus

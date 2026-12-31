@@ -54,12 +54,28 @@ func _initialize() -> void:
 	ProjectSettings.set_setting("gojo/toolchain/mojo_path", "")
 	await idle(builder)
 	check(builder.get_errors().is_empty(), "and a corrected one")
+
+	builder.set_breakpoints(true)
+	check(builder.build_and_wait() and stops(), "with a breakpoint, the scripts are built so that they can stop")
+	check(builder.build_to_export() and not stops(), "but not for an export")
+	await idle(builder)
+	check(stops(), "after which they can again")
+	print("EXPECT_ERROR res://scripts/player.mojo:21:5: use of unknown declaration 'nope'")
+	save(good + "\ndef unused():\n    nope()\n")
+	check(not builder.build_and_wait(), "mistakes have the right line")
+	save(good)
+	builder.set_breakpoints(false)
+	check(builder.build_and_wait() and not stops(), "without breakpoints they are as fast as before")
 	print("TEST DONE")
 	quit()
 
 
 func current() -> int:
 	return FileAccess.get_file_as_string(CURRENT).to_int()
+
+
+func stops() -> bool:
+	return "gojo_here" in FileAccess.get_file_as_string("res://.godot/gojo/stage/game/scripts/player.mojo")
 
 
 func save(text: String) -> void:

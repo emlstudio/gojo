@@ -62,11 +62,12 @@ GojoBuilder::Files GojoBuilder::scan() const {
     return files;
 }
 
-void GojoBuilder::start(const Files &files) {
+void GojoBuilder::start(const Files &files, bool for_breakpoints) {
     built = files;
+    built_for_breakpoints = for_breakpoints;
     built_with = find_compiler();
     any_build = true;
-    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo") };
+    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo"), for_breakpoints };
     running = std::async(std::launch::async, [setup, project = global_path("res://")] { return build_scripts(setup, read_sources(project)); });
 }
 
@@ -101,7 +102,7 @@ void GojoBuilder::poll() {
     }
     next_scan = now + 250;
     Files files = scan();
-    if (any_build && files == built && built_with == find_compiler()) {
+    if (any_build && files == built && built_with == find_compiler() && built_for_breakpoints == breakpoints) {
         waiting_for_missing = false;
         return;
     }
@@ -115,10 +116,10 @@ void GojoBuilder::poll() {
         return;
     }
     waiting_for_missing = false;
-    start(files);
+    start(files, breakpoints);
 }
 
-bool GojoBuilder::build_and_wait() {
+bool GojoBuilder::build_now(bool for_breakpoints) {
     if (running.valid()) {
         finish();
     }
@@ -128,8 +129,8 @@ bool GojoBuilder::build_and_wait() {
     for (const Diagnostic &d : last.errors) {
         retry = retry && d.path.empty();
     }
-    if (!any_build || files != built || built_with != find_compiler() || retry) {
-        start(files);
+    if (!any_build || files != built || built_with != find_compiler() || built_for_breakpoints != for_breakpoints || retry) {
+        start(files, for_breakpoints);
         finish();
     } else if (last.number == 0) {
         report();  // so that Play says why it does nothing
@@ -168,6 +169,8 @@ Array GojoBuilder::get_errors() const {
 void GojoBuilder::_bind_methods() {
     ClassDB::bind_method(D_METHOD("poll"), &GojoBuilder::poll);
     ClassDB::bind_method(D_METHOD("build_and_wait"), &GojoBuilder::build_and_wait);
+    ClassDB::bind_method(D_METHOD("build_to_export"), &GojoBuilder::build_to_export);
+    ClassDB::bind_method(D_METHOD("set_breakpoints", "needed"), &GojoBuilder::set_breakpoints);
     ClassDB::bind_method(D_METHOD("is_building"), &GojoBuilder::is_building);
     ClassDB::bind_method(D_METHOD("get_errors"), &GojoBuilder::get_errors);
     ADD_SIGNAL(MethodInfo("build_finished", PropertyInfo(Variant::BOOL, "ok")));

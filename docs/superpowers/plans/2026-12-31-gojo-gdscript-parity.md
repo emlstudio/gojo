@@ -76,8 +76,20 @@ own `self.node.rpc("method", ...)`.
 Godot's debugger asks a language to stop itself, so compiled code has to check at each line. Gojo would add
 those checks to its own copy of the code, only in builds for running from the editor, never in exports.
 
-- [ ] Task 8: Experiment first: what the checks cost in speed, and whether errors keep their line numbers. **Stop and ask Eric if a loop gets more than 10% slower.**
-- [ ] Task 9: Stop at breakpoints, step, and show the script's fields and which methods are running. Local variables probably won't be visible.
+- [x] Task 8: Experiment first: what the checks cost in speed, and whether errors keep their line numbers. **Stop and ask Eric if a loop gets more than 10% slower.**
+  Measured (best of 5 or 7 runs, same twice), with a check on each line while no breakpoint is set:
+
+  | Loop | Without | With | |
+  |---|---|---|---|
+  | simple sum | 0.56 ns | 0.56 ns | the same |
+  | mixed arithmetic | 1.22-1.26 ns | 1.32-1.33 ns | 5-8% slower |
+  | changes the script's own fields | 1.6 ns | 3.8 ns | 2.4 times as long |
+  | changes every number in a List | 0.23 ns | 0.51-0.71 ns | 2.3 to 3 times as long |
+
+  Over the 10%, so Eric chose: the checks are there only while the project has a breakpoint. As built, a
+  game's loop over its fields then takes 7 times as long (0.55 to 3.9 ns), and one over a List 4.4 times
+  (0.22 to 0.97 ns). Errors keep their line numbers, because a build that fails is done again without checks.
+- [x] Task 9: Stop at breakpoints, step, and show the script's fields and which methods are running. Local variables probably won't be visible.
 - [ ] Eric tries it
 
 ## Not planned

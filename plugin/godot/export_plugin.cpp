@@ -117,7 +117,7 @@ void GojoExportPlugin::_export_begin(const PackedStringArray &features, bool, co
         stop("Gojo can only export for Apple Silicon: set Architecture to universal");
         return;
     }
-    if (!builder->build_and_wait()) {
+    if (!builder->build_to_export()) {
         stop("The scripts don't build, so the game can't be exported");
         return;
     }

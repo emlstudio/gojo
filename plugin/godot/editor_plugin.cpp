@@ -99,6 +99,22 @@ void GojoEditorPlugin::add_icon() {
     }
 }
 
+bool GojoEditorPlugin::_build() {
+    look_for_breakpoints();
+    return builder->build_and_wait();
+}
+
+// In any script, also one that isn't open.
+void GojoEditorPlugin::look_for_breakpoints() {
+    bool found = false;
+    ScriptEditor *editor = EditorInterface::get_singleton()->get_script_editor();
+    for (const String &place : editor ? editor->get_breakpoints() : PackedStringArray()) {  // as res://a.mojo:12
+        String path = place.substr(0, place.rfind(":"));
+        found = found || (path.get_extension() == "mojo" && FileAccess::file_exists(path));
+    }
+    builder->set_breakpoints(found);
+}
+
 void GojoEditorPlugin::_process(double) {
     builder->poll();
     ScriptHost::get()->begin_late();
@@ -106,6 +122,7 @@ void GojoEditorPlugin::_process(double) {
     if (now >= next_check) {
         next_check = now + 100;
         update_tools();
+        look_for_breakpoints();
     }
 }
 

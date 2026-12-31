@@ -21,7 +21,7 @@ public:
     void _enter_tree() override;
     void _exit_tree() override;
     void _process(double delta) override;
-    bool _build() override { return builder->build_and_wait(); }  // Play waits for this
+    bool _build() override;  // Play waits for this
 
 protected:
     static void _bind_methods();
@@ -30,6 +30,7 @@ private:
     void build_finished(bool ok);
     void add_icon();
     void update_tools();
+    void look_for_breakpoints();
     void run_tools();
     void allow_tools();
 

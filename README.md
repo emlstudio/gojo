@@ -188,6 +188,17 @@ Then open `example/` in Godot, or `pong/`, a small game written only in Mojo. To
 `addons` folder and install Mojo there with `pixi`, at the version in `pixi.toml`. If Mojo is
 somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 
+## Breakpoints
+
+Click left of a line's number in Godot's script editor and press Play. The game stops before that line
+runs, and the Debugger panel shows the script's fields and which methods are running. Step Into, Step
+Over and Continue work as with GDScript.
+
+Compiled code can't stop by itself, so while any `.mojo` file has a breakpoint, Gojo builds the scripts
+with a check on each line. Tight loops then take 4 to 7 times as long, and a method that is called very
+often may take longer still. Without breakpoints, and in exported games, there are no checks. A
+breakpoint on an empty line, a comment, `else` or a method's first line (`def`) does nothing.
+
 ## Exporting a game
 
 Export from **Project > Export** with a macOS preset, as for any Godot game. Gojo builds the scripts
@@ -211,7 +222,7 @@ Read it, or ask Modular, before you sell or publish a game.
 ## Limits
 
 - macOS on Apple Silicon only, for the editor and for exported games.
-- No breakpoints in Godot's script editor. Autocomplete covers Godot's classes, the script itself,
+- The debugger shows a script's fields, but not local variables; print those. Autocomplete covers Godot's classes, the script itself,
   the other scripts' nodes and the common types of Mojo's library, but not your own modules.
 - Playing sound and video works as usual. What a script can't do is be a new kind of `AudioStream`,
   `AudioEffect`, `VideoStream` or `CompositorEffect`, because Godot runs those on other threads.

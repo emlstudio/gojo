@@ -17,6 +17,7 @@ struct GojoInstance {
     godot::Object *owner;
     godot::Ref<GojoScript> script;
     const ScriptInfo *info = nullptr;
+    void *godots = nullptr;  // Godot's own object for this
     void *data = nullptr;  // lives in the script library; null if the script isn't running
     std::map<godot::StringName, godot::Variant> kept;  // field values while it isn't running
     bool readied = false;
@@ -42,6 +43,8 @@ struct GojoInstance {
     static GojoInstance *on(const godot::Object *object);
     // The instance whose method is running now, or null.
     static GojoInstance *running();
+    // The one with this script object, if a method of it is running, or null.
+    static GojoInstance *running_with(const void *data);
     // Whether any script is running, even one whose instance is gone.
     static bool any_running();
     bool busy() const { return deleted != nullptr; }

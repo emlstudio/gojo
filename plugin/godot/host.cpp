@@ -1,5 +1,6 @@
 #include "host.h"
 
+#include "debugger.h"
 #include "instance.h"
 
 #include <godot_cpp/classes/dir_access.hpp>
@@ -75,6 +76,7 @@ void ScriptHost::swap(std::optional<Library> next, Description next_description)
     for (GojoInstance *instance : all_instances()) {
         instance->stop();
     }
+    forget_breakpoints();
     std::optional<Library> old = std::move(library);
     library = std::move(next);
     running = std::move(next_description);

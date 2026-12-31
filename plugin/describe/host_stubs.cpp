@@ -9,6 +9,14 @@ uint64_t gojo_host_new(const GojoValue *) { return 0; }
 void gojo_host_free(uint64_t) {}
 uint8_t gojo_host_is_valid(uint64_t) { return 0; }
 uint8_t gojo_host_is_class(uint64_t, const GojoValue *) { return 0; }
+GojoHere *gojo_host_enter(const char *, int64_t, const char *, int64_t, const void *) {
+    static const uint8_t never[GOJO_MOST_LINES] = {};
+    static thread_local GojoHere here;
+    here.ask = never;
+    return &here;
+}
+void gojo_host_leave(GojoHere *) {}
+void gojo_host_line(GojoHere *) {}
 void gojo_host_retain(uint64_t) {}
 void gojo_host_release(uint64_t) {}
 void gojo_host_connect(uint64_t, const GojoValue *, const GojoValue *, uint8_t) {}

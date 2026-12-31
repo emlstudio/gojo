@@ -10,6 +10,7 @@ struct BuildSetup {
     std::string godot_package;  // the folder with the `godot` Mojo package
     std::string describe;       // the gojo_describe program
     std::string output;         // the project's .godot/gojo folder
+    bool breakpoints = false;   // whether the scripts can stop at breakpoints, which makes them slower
 };
 
 struct BuildResult {

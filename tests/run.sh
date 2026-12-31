@@ -3,8 +3,8 @@
 # `sh tests/run.sh prepare` only sets up build/projects, for running one test by hand.
 set -e
 
-# compile <project>: builds a project's scripts, as the editor does on save
-compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe; }
+# compile <project> [breakpoints]: builds a project's scripts, as the editor does on save
+compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe $2; }
 
 # project <name>: a copy of tests/project for one test, so tests can run side by side
 project() {
@@ -81,6 +81,13 @@ project tools
 cp -R tests/fixtures/tools/. build/projects/tools/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/tools_driver/plugin.cfg")\n' >> build/projects/tools/project.godot
 printf '\n[autoload]\n\nPlain="*res://scripts/plain.mojo"\n' >> build/projects/tools/project.godot
+project debug
+cp -R tests/fixtures/debug/. build/projects/debug/
+project breakpoints
+cp -R tests/fixtures/debug/scripts tests/fixtures/breakpoints/. build/projects/breakpoints/
+# The game that the editor starts must not open a window. Either of these is enough for that.
+printf '\n[display]\n\ndisplay_server/driver="headless"\ndisplay_server/driver.macos="headless"\n\n[editor]\n\nrun/main_run_args="--headless"\n' >> build/projects/breakpoints/project.godot
+printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/breakpoints_driver/plugin.cfg")\n' >> build/projects/breakpoints/project.godot
 project options
 cp -R tests/fixtures/options/. build/projects/options/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/options_driver/plugin.cfg")\n' >> build/projects/options/project.godot
@@ -88,6 +95,7 @@ mkdir -p build/projects/crash
 cp -R tests/fixtures/crash/. build/projects/crash/
 compile build/projects/tools & pids="$pids $!"
 compile build/projects/stale & pids="$pids $!"
+compile build/projects/debug breakpoints & pids="$pids $!"
 compile build/projects/options & pids="$pids $!"
 compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
@@ -128,6 +136,8 @@ godot_test reload & long="$!"  # these are long, but mostly waiting
 godot_test objects & long="$long $!"
 python3 tests/godot/tools.py build/projects/tools build/projects/crashed & long="$long $!"
 godot_test fields & long="$long $!"
+python3 tests/godot/debug.py build/projects/debug & long="$long $!"
+python3 tests/godot/run.py 60 build/projects/breakpoints --editor & long="$long $!"
 build/core_tests -ns & pids="$pids $!"
 sh tests/tools.sh & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"

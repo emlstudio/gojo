@@ -1,68 +1,65 @@
 #!/bin/sh
 # Runs every test suite. Run it through `pixi run test`, which builds first.
+# `sh tests/run.sh prepare` only sets up build/projects, for running one test by hand.
 set -e
-export MODULAR_HOME="$CONDA_PREFIX/share/max"
 
-# library <name> <script.mojo:Struct>...: compiles build/stage/<name>/game into build/fixtures/<name>.dylib
-library() {
-    name=$1; shift
-    find "build/stage/$name/game" -type d -exec touch {}/__init__.mojo \;
-    python3 tests/fixtures/make_entry.py "build/stage/$name/entry.mojo" "$@"
-    mojo build --emit shared-lib -I . -I "build/stage/$name" "build/stage/$name/entry.mojo" \
-        -o "build/fixtures/$name.dylib" -Xlinker -undefined -Xlinker dynamic_lookup
-}
+# compile <project>: builds a project's scripts, as the editor does on save
+compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" godot build/gojo_describe; }
 
 # project <name>: a copy of the example project for one test, so tests can run side by side
 project() {
-    mkdir -p "build/projects/$1/.godot/gojo/build"
+    mkdir -p "build/projects/$1"
     cp -R example/. "build/projects/$1/"
+    rm -rf "build/projects/$1/.godot"  # builds left by opening the example in the editor
+    mkdir -p "build/projects/$1/.godot/gojo/build"
     echo "res://addons/gojo/gojo.gdextension" > "build/projects/$1/.godot/extension_list.cfg"
 }
 
-# install <library> <project> <number>: makes a library that project's build <number>.
+# install <fixture> <number>: makes a fixture's library the reload project's build <number>.
 # The helper loads the final file, as in a real build: macOS checks a new library for
 # about 100 ms the first time it is loaded, and that must not happen in the game.
 install() {
-    cp "build/fixtures/$1.dylib" "build/projects/$2/.godot/gojo/build/game_$3.dylib"
-    build/gojo_describe "build/projects/$2/.godot/gojo/build/game_$3.dylib" "build/projects/$2/.godot/gojo/build/game_$3.json"
+    to="build/projects/reload/.godot/gojo/build/game_$2"
+    cp "build/fixtures/$1/.godot/gojo/build/game_1.dylib" "$to.dylib"
+    build/gojo_describe "$to.dylib" "$to.json"
 }
 
 # Independent pieces run side by side; `finish` waits for them and fails if any failed.
 pids=""
 finish() {
-    for pid in $pids; do wait "$pid"; done
+    failed=0
+    for pid in $pids; do wait "$pid" || failed=1; done
     pids=""
+    return $failed
 }
 
-rm -rf build/stage build/fixtures build/projects
-mkdir -p build/stage/example/game build/fixtures
-cp -R tests/fixtures/player_v1 tests/fixtures/player_v2 build/stage/
-cp -R example/scripts build/stage/example/game/scripts
-for name in player_v1 player_v2 example; do
-    library $name scripts/player.mojo:Player & pids="$pids $!"
-done
-for name in a b renamed gone; do
-    mkdir -p "build/stage/$name/game"
-    cp -R "tests/fixtures/reload/$name" "build/stage/$name/game/scripts"
-    others="scripts/enemy.mojo:Enemy scripts/quitter.mojo:Quitter"
-    [ $name = gone ] && others=""
-    library $name $others scripts/player.mojo:Player & pids="$pids $!"
+rm -rf build/fixtures build/projects
+mkdir -p build/fixtures
+project attach
+project reload
+project build
+project editor
+rm -rf build/projects/editor/.godot/gojo
+cp -R tests/fixtures/editor_driver/addons/editor_driver build/projects/editor/addons/
+printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_driver/plugin.cfg")\n' >> build/projects/editor/project.godot
+compile build/projects/attach & pids="$pids $!"
+for name in player_v1 player_v2 reload/a reload/b reload/renamed reload/gone; do
+    cp -R "tests/fixtures/$name" build/fixtures/
+    compile "build/fixtures/$(basename $name)" & pids="$pids $!"
 done
 finish
 
-project attach
-install example attach 1
-printf 1 > build/projects/attach/.godot/gojo/build/current
-
-project reload
-cp tests/fixtures/reload/a/*.mojo build/projects/reload/scripts/
-install a reload 1; install b reload 2; install renamed reload 3; install gone reload 4
-cp build/projects/reload/.godot/gojo/build/game_1.json build/projects/reload/.godot/gojo/build/game_5.json
-head -c 4096 /dev/urandom > build/projects/reload/.godot/gojo/build/game_5.dylib
-printf 1 > build/projects/reload/.godot/gojo/build/current
+cp build/fixtures/a/scripts/*.mojo build/projects/reload/scripts/
+install a 1; install b 2; install renamed 3; install gone 4
+reload=build/projects/reload/.godot/gojo/build
+cp $reload/game_1.json $reload/game_5.json
+head -c 4096 /dev/urandom > $reload/game_5.dylib
+printf 1 > $reload/current
 
 [ "$1" = prepare ] && exit 0
-build/core_tests & pids="$pids $!"
-python3 tests/godot/run.py 30 build/projects/attach --script res://tests/attach.gd & pids="$pids $!"
-python3 tests/godot/run.py 60 build/projects/reload --script res://tests/reload.gd & pids="$pids $!"
+build/core_tests -ns & pids="$pids $!"
+for name in attach reload build; do
+    python3 tests/godot/run.py 60 build/projects/$name --script res://tests/$name.gd & pids="$pids $!"
+done
+python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
 finish

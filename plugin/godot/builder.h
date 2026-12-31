@@ -1,0 +1,42 @@
+#pragma once
+#include "build.h"
+
+#include <godot_cpp/classes/ref_counted.hpp>
+
+#include <future>
+#include <map>
+
+namespace gojo {
+
+// Builds the project's scripts when they change, without blocking the editor.
+class GojoBuilder : public godot::RefCounted {
+    GDCLASS(GojoBuilder, godot::RefCounted)
+
+public:
+    // Call often: notices changed files, starts a build, and picks up its result.
+    void poll();
+    // Makes sure the files as they are now have been built. True if that worked.
+    bool build_and_wait();
+    bool is_building() const { return running.valid(); }
+    const std::vector<Diagnostic> &errors() const { return last.errors; }
+    godot::Array get_errors() const;  // dictionaries with path, line, column and message
+
+protected:
+    static void _bind_methods();
+
+private:
+    using Files = std::map<std::string, std::pair<int64_t, uint64_t>>;  // path to change time and size
+
+    Files scan() const;
+    void start(const Files &files);
+    void finish();
+
+    std::future<BuildResult> running;
+    Files built;           // what the last or running build was made from
+    BuildResult last;
+    bool any_build = false;
+    uint64_t next_scan = 0;  // milliseconds
+    bool waiting_for_missing = false;
+};
+
+}  // namespace gojo

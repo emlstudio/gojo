@@ -55,6 +55,17 @@ bool ScriptHost::load(int64_t number, String &error) {
     return true;
 }
 
+bool ScriptHost::load_description() {
+    Description next;
+    String ignored;
+    if (!next.load(String(BUILD_DIR) + "game_" + String::num_int64(current_build()) + ".json", ignored)) {
+        return false;
+    }
+    loaded = std::move(next);
+    described = true;
+    return true;
+}
+
 bool ScriptHost::load_current() {
     if (library) {
         return true;

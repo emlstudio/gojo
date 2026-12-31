@@ -1,0 +1,84 @@
+@tool
+extends EditorPlugin
+# Runs inside a real headless editor. The project starts with no .godot/gojo, like a fresh clone.
+
+const PLAYER := "res://scripts/player.mojo"
+const CURRENT := "res://.godot/gojo/build/current"
+
+var good := FileAccess.get_file_as_string(PLAYER)
+
+
+func _enter_tree() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	EditorInterface.open_scene_from_path("res://main.tscn")
+	var player := open_player()
+	check(player.get("speed") == 3.0, "before the first build, the scene's values are kept: %s" % player.get("speed"))
+	check(await until(func(): return current() == 1), "opening the project builds it")
+	check(await until(func(): return "speed" in shown(player)), "then the Inspector shows speed: %s" % [shown(player)])
+	check(not "_time" in shown(player), "but not _time")
+	check(player.get("speed") == 3.0, "with the scene's value")
+	check(player.get_script().get_property_default_value("speed") == 5.0, "and the script's default")
+
+	player.set("speed", 9.0)
+	print("EXPECT_ERROR Parameter \"t\" is null")  # headless Godot can't draw the scene's thumbnail
+	EditorInterface.save_scene()
+	check("speed = 9.0" in FileAccess.get_file_as_string("res://main.tscn"), "saving writes the new value")
+	EditorInterface.reload_scene_from_path("res://main.tscn")
+	player = open_player()
+	check(player.get("speed") == 9.0, "reloading the scene keeps it")
+
+	save(good.replace("    var _time: Float64\n", "    var lift: Float64\n    var _time: Float64\n").replace("        self._time = 0.0\n", "        self.lift = 0.5\n        self._time = 0.0\n"))
+	check(await until(func(): return "lift" in shown(player)), "a new field appears by itself")
+	check(player.get("lift") == 0.5, "with its default")
+	check(player.get("speed") == 9.0, "and speed is kept")
+
+	print("EXPECT_ERROR res://scripts/player.mojo:21:5: use of unknown declaration 'nope'")
+	save(good + "\ndef unused():\n    nope()\n")
+	await until(func(): return not validate_ok(), 6.0)
+	check("lift" in shown(player) and player.get("speed") == 9.0, "a failed build changes no fields")
+	check(not validate_ok(), "and marks the script")
+
+	var output := []
+	OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)
+	check("libgojo" in output[0] and not ".godot/gojo/build" in output[0], "the editor never loads a script library")
+	print("TEST DONE")
+	get_tree().quit()
+
+
+# Whether the script editor would show the script without errors.
+func validate_ok() -> bool:
+	return GojoEditorPlugin.errors_in(PLAYER, FileAccess.get_file_as_string(PLAYER)).is_empty()
+
+
+func open_player() -> Node:
+	return EditorInterface.get_edited_scene_root().get_node("Player")
+
+
+func shown(node: Node) -> Array:
+	return node.get_property_list().filter(func(p): return p.usage & PROPERTY_USAGE_EDITOR and p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE).map(func(p): return str(p.name))
+
+
+func current() -> int:
+	return FileAccess.get_file_as_string(CURRENT).to_int() if FileAccess.file_exists(CURRENT) else 0
+
+
+func save(text: String) -> void:
+	var file := FileAccess.open(PLAYER, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+
+func until(condition: Callable, seconds := 15.0) -> bool:
+	var end := Time.get_ticks_msec() + seconds * 1000
+	while Time.get_ticks_msec() < end:
+		if condition.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok: " if ok else "FAILED: ", what)

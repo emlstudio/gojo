@@ -28,9 +28,9 @@ Execution: native, in one session. Tick each step as soon as its result is check
   - [x] Task 3: Reload in the running game (gate)
   - [x] Review, fix, commit
 - [ ] **Section B: Editor workflow**
-  - [ ] Task 4: Build on save
-  - [ ] Task 5: Editor integration
-  - [ ] Review, fix, commit
+  - [x] Task 4: Build on save
+  - [ ] Task 5: Editor integration (only Eric's hands-on check is left)
+  - [x] Review, fix, commit
 - [ ] **Section C: Full Godot API and finish**
   - [ ] Task 6: Generated Godot API (build-time gate)
   - [ ] Task 7: The whole slice, end to end
@@ -217,19 +217,19 @@ Build steps, run on a worker thread: precompile `godot` into `.godot/gojo/cache/
 
 Mojo is found through the project setting `gojo/toolchain/mojo_path`, or else `.pixi/envs/default/bin/mojo` in the project folder or the nearest parent that has it.
 
-- [ ] **Step 1:** Write the failing core tests:
+- [x] **Step 1:** Write the failing core tests:
   - `stage`: two scripts in different folders give the expected file list, and `entry.mojo` numbers them in path order.
   - `two Script structs in one file`: error on the second one's line, `only one Script per file`.
   - `my-player.mojo`: error `file and folder names must be valid Mojo names`, and the other script is still staged.
   - `diagnostics`: `<stage>/game/scripts/player.mojo:9:13: error: 'Player' value has no attribute 'speeed'` parses to `{"scripts/player.mojo", 9, 13, ...}`. Notes, carets and `mojo: error:` summary lines are ignored, unless no located error exists; then the summary is reported.
-- [ ] **Step 2:** Write the failing test `build.gd`, which drives `GojoBuilder` headless on a temporary copy of the project:
+- [x] **Step 2:** Write the failing test `build.gd`, which drives `GojoBuilder` headless on a temporary copy of the project:
   - a good script gives build 1, and `current` is `1`
   - an undefined name in a function **that nothing calls** is reported with its line, and `current` is unchanged
   - three saves during one build lead to exactly one more build, holding the last text
   - an invalid Mojo path gives one error containing the path and `pixi`
-- [ ] **Step 3:** Run them. Expected: FAIL, missing symbols.
-- [ ] **Step 4:** Implement. Skip `addons/`, `.godot/` and any folder with `.gdignore`.
-- [ ] **Step 5:** Run `pixi run test`. Expected: all pass.
+- [x] **Step 3:** Run them. Expected: FAIL, missing symbols.
+- [x] **Step 4:** Implement. Skip `addons/`, `.godot/` and any folder with `.gdignore`.
+- [x] **Step 5:** Run `pixi run test`. Expected: all pass.
 
 ### Task 5: Editor integration
 
@@ -243,15 +243,15 @@ Mojo is found through the project setting `gojo/toolchain/mojo_path`, or else `.
 
 In the editor, instances are placeholders filled from `game_<N>.json`. After each successful build, the plugin refreshes all placeholders. Errors go to the Output panel as `res://scripts/player.mojo:9:13: message`. `_validate` returns the last build's errors for a file while its text is unchanged, which marks the line in Godot's script editor. New scripts start from a template: the spec's `Player` example with the class name, base type and body reduced to empty `ready` and `process`.
 
-- [ ] **Step 1:** Write the failing test `editor.gd`, run with `--headless --editor`:
+- [x] **Step 1:** Write the failing test `editor.gd`, run with `--headless --editor`:
   - the placeholder lists `speed` with default 5.0 and does not list `_time`
   - setting `speed` to 9.0, saving and reloading the scene keeps 9.0
   - adding a field `lift: Float64` and saving makes it appear without reopening the scene
   - after a failed build, the old fields and values remain
   - no `game_*.dylib` is loaded in the editor process (checked through a debug-only method that lists loaded images)
-- [ ] **Step 2:** Run it. Expected: FAIL, no properties on the placeholder.
-- [ ] **Step 3:** Implement, then run `pixi run test`. Expected: all pass.
-- [ ] **Step 4:** Ask Eric to check by hand: attach through the Inspector, edit `speed`, press Play, save a change during play, save a mistake and see the marked line.
+- [x] **Step 2:** Run it. Expected: FAIL, no properties on the placeholder.
+- [x] **Step 3:** Implement, then run `pixi run test`. Expected: all pass.
+- [ ] **Step 4:** (waiting for Eric; the automated steps are done) Ask Eric to check by hand: attach through the Inspector, edit `speed`, press Play, save a change during play, save a mistake and see the marked line.
 
 ### Task 6: Generated Godot API — build-time GATE
 

@@ -28,7 +28,7 @@ public:
     Strings _get_doc_comment_delimiters() const override { return {}; }
     Strings _get_string_delimiters() const override;
     godot::Ref<godot::Script> _make_template(const Str &text, const Str &class_name, const Str &base) const override;
-    Dicts _get_built_in_templates(const godot::StringName &object) const override { return {}; }
+    Dicts _get_built_in_templates(const godot::StringName &object) const override;
     bool _is_using_templates() override { return true; }
     Dict _validate(const Str &script, const Str &path, bool functions, bool errors, bool warnings, bool safe_lines) const override;
     Str _validate_path(const Str &path) const override { return {}; }

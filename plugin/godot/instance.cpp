@@ -151,7 +151,7 @@ GojoInstance::~GojoInstance() {
 void GojoInstance::start() {
     info = script->info();
     if (!info) {
-        ScriptHost::get()->report_absent(script->file);
+        ScriptHost::get()->report_absent(script->file());
         return;
     }
     if (!fits(info, owner)) {

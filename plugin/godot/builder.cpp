@@ -1,0 +1,141 @@
+#include "builder.h"
+
+#include <godot_cpp/classes/project_settings.hpp>
+#include <godot_cpp/classes/time.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/error_macros.hpp>
+
+#include <filesystem>
+
+using namespace godot;
+namespace fs = std::filesystem;
+
+namespace gojo {
+
+static const char *MOJO_SETTING = "gojo/toolchain/mojo_path";
+
+static std::string global_path(const String &path) {
+    return ProjectSettings::get_singleton()->globalize_path(path).utf8().get_data();
+}
+
+// The project setting, or else pixi's Mojo in the project folder or the nearest one above it.
+static std::string find_mojo() {
+    String chosen = ProjectSettings::get_singleton()->get_setting(MOJO_SETTING, "");
+    if (!chosen.is_empty()) {
+        return global_path(chosen);
+    }
+    const char *inside = ".pixi/envs/default/bin/mojo";
+    fs::path project = fs::path(global_path("res://")).lexically_normal();
+    if (!project.has_filename()) {
+        project = project.parent_path();
+    }
+    for (fs::path folder = project;; folder = folder.parent_path()) {
+        std::error_code ignored;
+        if (fs::exists(folder / inside, ignored)) {
+            return (folder / inside).string();
+        }
+        if (folder == folder.parent_path()) {
+            return (project / inside).string();
+        }
+    }
+}
+
+GojoBuilder::Files GojoBuilder::scan() const {
+    Files files;
+    fs::path project = global_path("res://");
+    for (const std::string &path : list_sources(project.string())) {
+        std::error_code gone;
+        auto time = fs::last_write_time(project / path, gone);
+        auto size = fs::file_size(project / path, gone);
+        if (!gone) {
+            files[path] = { int64_t(time.time_since_epoch().count()), uint64_t(size) };
+        }
+    }
+    return files;
+}
+
+void GojoBuilder::start(const Files &files) {
+    built = files;
+    any_build = true;
+    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo") };
+    running = std::async(std::launch::async, [setup, project = global_path("res://")] { return build_scripts(setup, read_sources(project)); });
+}
+
+void GojoBuilder::finish() {
+    last = running.get();
+    for (const Diagnostic &d : last.errors) {
+        String message = String::utf8(d.message.c_str());
+        if (d.path.empty()) {
+            ERR_PRINT(message);
+            continue;
+        }
+        String path = "res://" + String::utf8(d.path.c_str());
+        _err_print_error("", path.utf8().get_data(), d.line, vformat("%s:%d:%d: %s", path, d.line, d.column, message));
+    }
+    emit_signal("build_finished", last.number != 0);
+}
+
+void GojoBuilder::poll() {
+    if (running.valid()) {
+        if (running.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return;
+        }
+        finish();
+    }
+    uint64_t now = Time::get_singleton()->get_ticks_msec();
+    if (now < next_scan) {
+        return;
+    }
+    next_scan = now + 250;
+    Files files = scan();
+    if (any_build && files == built) {
+        waiting_for_missing = false;
+        return;
+    }
+    // Some editors save by replacing the file, so one that vanished may be back in a moment.
+    bool missing = false;
+    for (auto &file : built) {
+        missing = missing || !files.count(file.first);
+    }
+    if (missing && !waiting_for_missing) {
+        waiting_for_missing = true;
+        return;
+    }
+    waiting_for_missing = false;
+    start(files);
+}
+
+bool GojoBuilder::build_and_wait() {
+    if (running.valid()) {
+        finish();
+    }
+    Files files = scan();
+    if (!any_build || files != built) {
+        start(files);
+        finish();
+    }
+    return last.number != 0;
+}
+
+Array GojoBuilder::get_errors() const {
+    Array list;
+    for (const Diagnostic &d : last.errors) {
+        Dictionary e;
+        e["path"] = d.path.empty() ? String() : "res://" + String::utf8(d.path.c_str());
+        e["line"] = d.line;
+        e["column"] = d.column;
+        e["message"] = String::utf8(d.message.c_str());
+        list.push_back(e);
+    }
+    return list;
+}
+
+void GojoBuilder::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("poll"), &GojoBuilder::poll);
+    ClassDB::bind_method(D_METHOD("build_and_wait"), &GojoBuilder::build_and_wait);
+    ClassDB::bind_method(D_METHOD("is_building"), &GojoBuilder::is_building);
+    ClassDB::bind_method(D_METHOD("get_errors"), &GojoBuilder::get_errors);
+    ADD_SIGNAL(MethodInfo("build_finished", PropertyInfo(Variant::BOOL, "ok")));
+}
+
+}  // namespace gojo

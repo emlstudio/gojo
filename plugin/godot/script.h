@@ -4,6 +4,8 @@
 #include <godot_cpp/classes/script_extension.hpp>
 #include <godot_cpp/classes/script_language.hpp>
 
+#include <unordered_set>
+
 namespace gojo {
 
 // A .mojo file as a Godot script resource.
@@ -11,13 +13,22 @@ class GojoScript : public godot::ScriptExtension {
     GDCLASS(GojoScript, godot::ScriptExtension)
 
 public:
-    godot::String file;  // relative to res://
+    godot::String loaded_from;  // relative to res://
+
+    // Where the script is now, relative to res://.
+    godot::String file() const { return get_path().is_empty() ? loaded_from : get_path().trim_prefix("res://"); }
+
+    GojoScript() { all.insert(this); }
+    ~GojoScript() { all.erase(this); }
+
+    // Shows every script's fields as they are in the newest build. For the editor.
+    static void refresh_all();
 
     // This script in the newest build, or null.
     const ScriptInfo *info() const;
 
     bool _editor_can_reload_from_file() override { return true; }
-    void _placeholder_erased(void *placeholder) override {}
+    void _placeholder_erased(void *placeholder) override { placeholders.erase(placeholder); }
     bool _can_instantiate() const override;
     godot::Ref<godot::Script> _get_base_script() const override { return {}; }
     godot::StringName _get_global_name() const override { return {}; }
@@ -44,19 +55,24 @@ public:
     godot::TypedArray<godot::Dictionary> _get_script_signal_list() const override { return {}; }
     bool _has_property_default_value(const godot::StringName &property) const override;
     godot::Variant _get_property_default_value(const godot::StringName &property) const override;
-    void _update_exports() override {}
+    void _update_exports() override;
     godot::TypedArray<godot::Dictionary> _get_script_method_list() const override { return {}; }
     godot::TypedArray<godot::Dictionary> _get_script_property_list() const override;
     int32_t _get_member_line(const godot::StringName &member) const override { return -1; }
     godot::Dictionary _get_constants() const override { return {}; }
     godot::TypedArray<godot::StringName> _get_members() const override { return {}; }
-    bool _is_placeholder_fallback_enabled() const override { return false; }
+    // Until a build says which fields there are, placeholders keep whatever the scene has.
+    bool _is_placeholder_fallback_enabled() const override { return info() == nullptr; }
     godot::Variant _get_rpc_config() const override { return {}; }
 
 protected:
     static void _bind_methods() {}
 
 private:
+    void update(void *placeholder) const;
+
+    static std::unordered_set<GojoScript *> all;
+    mutable std::unordered_set<void *> placeholders;  // this script on nodes in the editor
     godot::String source;
 };
 

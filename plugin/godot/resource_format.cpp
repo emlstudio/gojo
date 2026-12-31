@@ -24,7 +24,7 @@ Variant GojoLoader::_load(const String &path, const String &original_path, bool,
     }
     Ref<GojoScript> script;
     script.instantiate();
-    script->file = original_path.trim_prefix("res://");
+    script->loaded_from = original_path.trim_prefix("res://");
     script->_set_source_code(FileAccess::get_file_as_string(path));
     return script;
 }
@@ -36,7 +36,7 @@ Error GojoSaver::_save(const Ref<Resource> &resource, const String &path, uint32
         return ERR_CANT_CREATE;
     }
     file->store_string(script->_get_source_code());
-    script->file = path.trim_prefix("res://");
+    script->loaded_from = path.trim_prefix("res://");
     return OK;
 }
 

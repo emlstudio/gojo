@@ -1,0 +1,28 @@
+#pragma once
+#include "diagnostics.h"
+#include "stage.h"
+
+#include <string>
+#include <vector>
+
+struct BuildSetup {
+    std::string mojo;           // the Mojo compiler, in <environment>/bin
+    std::string godot_package;  // the folder with the `godot` Mojo package
+    std::string describe;       // the gojo_describe program
+    std::string output;         // the project's .godot/gojo folder
+};
+
+struct BuildResult {
+    int number = 0;  // the new build, or 0 if it failed
+    std::vector<Diagnostic> errors;
+    double seconds = 0;
+};
+
+// The .mojo files in a project that belong to the game, relative to the project folder.
+std::vector<std::string> list_sources(const std::string &project);
+// The same files, with their text.
+std::vector<ScriptSource> read_sources(const std::string &project);
+
+// Compiles the sources into <output>/build/game_<N>.dylib and points `current` at it.
+// If anything fails, `current` keeps naming the last good build.
+BuildResult build_scripts(const BuildSetup &setup, const std::vector<ScriptSource> &sources);

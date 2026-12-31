@@ -5,6 +5,7 @@
 #include "language.h"
 
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/godot.hpp>
 
 using namespace godot;
 
@@ -12,7 +13,7 @@ namespace gojo {
 
 const ScriptInfo *GojoScript::info() const {
     const Description *description = ScriptHost::get()->description();
-    return description ? description->find(file) : nullptr;
+    return description ? description->find(file()) : nullptr;
 }
 
 // Scripts run only in the game. The editor uses placeholders.
@@ -25,7 +26,39 @@ StringName GojoScript::_get_instance_base_type() const {
 
 void *GojoScript::_instance_create(Object *object) const { return GojoInstance::create(const_cast<GojoScript *>(this), object); }
 
-void *GojoScript::_placeholder_instance_create(Object *object) const { return nullptr; }
+std::unordered_set<GojoScript *> GojoScript::all;
+
+void GojoScript::refresh_all() {
+    for (GojoScript *script : all) {
+        script->_update_exports();
+    }
+}
+
+void GojoScript::_update_exports() {
+    for (void *placeholder : placeholders) {
+        update(placeholder);
+    }
+}
+
+void GojoScript::update(void *placeholder) const {
+    const ScriptInfo *i = info();
+    if (!i) {
+        return;
+    }
+    Array properties = _get_script_property_list();
+    Dictionary values;
+    for (const Field &f : i->fields) {
+        values[f.name] = f.default_value;
+    }
+    gdextension_interface::placeholder_script_instance_update(placeholder, properties._native_ptr(), values._native_ptr());
+}
+
+void *GojoScript::_placeholder_instance_create(Object *object) const {
+    void *placeholder = gdextension_interface::placeholder_script_instance_create(GojoLanguage::get()->_owner, _owner, object->_owner);
+    placeholders.insert(placeholder);
+    update(placeholder);
+    return placeholder;
+}
 
 bool GojoScript::_instance_has(Object *object) const { return object->get_script() == Variant(this); }
 

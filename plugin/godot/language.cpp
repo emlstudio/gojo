@@ -1,7 +1,9 @@
 #include "language.h"
 
+#include "editor_plugin.h"
 #include "host.h"
 #include "script.h"
+#include "stage.h"
 
 #include <godot_cpp/classes/engine.hpp>
 
@@ -42,8 +44,23 @@ PackedStringArray GojoLanguage::_get_recognized_extensions() const { return stri
 Ref<Script> GojoLanguage::_make_template(const String &text, const String &class_name, const String &base) const {
     Ref<GojoScript> script;
     script.instantiate();
-    script->_set_source_code(text);
+    script->_set_source_code(text.replace("_CLASS_", class_name.to_pascal_case()).replace("_BASE_", base));
     return script;
+}
+
+TypedArray<Dictionary> GojoLanguage::_get_built_in_templates(const StringName &object) const {
+    TypedArray<Dictionary> list;
+    if (object == StringName("Node")) {
+        Dictionary t;
+        t["inherit"] = object;
+        t["name"] = "Default";
+        t["description"] = "A script with ready and process";
+        t["content"] = String(script_template("_CLASS_", "_BASE_").c_str());
+        t["id"] = 0;
+        t["origin"] = 0;
+        list.push_back(t);
+    }
+    return list;
 }
 
 void GojoLanguage::_frame() {
@@ -61,8 +78,10 @@ Object *GojoLanguage::_create_script() const {
 }
 
 Dictionary GojoLanguage::_validate(const String &script, const String &path, bool, bool, bool, bool) const {
+    Array errors = Engine::get_singleton()->is_editor_hint() ? GojoEditorPlugin::errors_in(path, script) : Array();
     Dictionary result;
-    result["valid"] = true;
+    result["valid"] = errors.is_empty();
+    result["errors"] = errors;
     return result;
 }
 

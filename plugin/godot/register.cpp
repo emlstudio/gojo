@@ -1,8 +1,11 @@
+#include "builder.h"
+#include "editor_plugin.h"
 #include "host.h"
 #include "language.h"
 #include "resource_format.h"
 #include "script.h"
 
+#include <godot_cpp/classes/editor_plugin_registration.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/resource_saver.hpp>
@@ -17,9 +20,14 @@ static Ref<GojoLoader> loader;
 static Ref<GojoSaver> saver;
 
 static void initialize(ModuleInitializationLevel level) {
+    if (level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+        GDREGISTER_CLASS(GojoEditorPlugin);
+        EditorPlugins::add_by_type<GojoEditorPlugin>();
+    }
     if (level != MODULE_INITIALIZATION_LEVEL_SCENE) {
         return;
     }
+    GDREGISTER_CLASS(GojoBuilder);
     GDREGISTER_CLASS(GojoLanguage);
     GDREGISTER_CLASS(GojoScript);
     GDREGISTER_CLASS(GojoLoader);

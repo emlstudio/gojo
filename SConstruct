@@ -15,7 +15,11 @@ def objects(env, sources, folder):
 
 core = objects(core_env, Glob("plugin/core/*.cpp"), "core")
 stubs = core_env.Object("build/obj/describe/host_stubs", "plugin/describe/host_stubs.cpp")
-core_tests = core_env.Program("build/core_tests", core + stubs + objects(core_env, Glob("tests/core/*.cpp"), "tests"))
+# The tests stop at any wrong use of memory, which in the plugin would crash the editor.
+checked_env = core_env.Clone()
+checked_env.Append(CXXFLAGS=["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"], LINKFLAGS=["-fsanitize=address,undefined"])
+core_tests = checked_env.Program("build/core_tests", objects(checked_env, Glob("plugin/core/*.cpp"), "checked") +
+                                 objects(checked_env, Glob("tests/core/*.cpp") + ["plugin/describe/host_stubs.cpp"], "tests"))
 tool = core_env.Program("build/gojo_build", core + [core_env.Object("build/obj/tool/main", "plugin/tool/main.cpp")])
 describe = core_env.Program("build/gojo_describe", core + stubs + [core_env.Object("build/obj/describe/main", "plugin/describe/main.cpp")])
 
@@ -29,11 +33,13 @@ library = env.SharedLibrary(addon + "/bin/libgojo.dylib", sources)
 installed = [
     env.Install(addon, ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
     env.Install(addon + "/bin", describe),
+    env.Install(addon + "/mojo", "plugin/std_api.txt"),
     env.Install(addon + "/mojo/godot", Glob("godot/*.mojo")),
     env.Install(addon + "/mojo/godot/generated", Glob("godot/generated/*.mojo")),
 ]
 Default(core_tests, describe, tool, library, installed)
 env.Alias("example", [env.Install("example/addons/gojo", ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
                       env.Install("example/addons/gojo/bin", [library, describe]),
+                      env.Install("example/addons/gojo/mojo", "plugin/std_api.txt"),
                       env.Install("example/addons/gojo/mojo/godot", Glob("godot/*.mojo")),
                       env.Install("example/addons/gojo/mojo/godot/generated", Glob("godot/generated/*.mojo"))])

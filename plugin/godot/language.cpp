@@ -1,5 +1,6 @@
 #include "language.h"
 
+#include "complete.h"
 #include "editor_plugin.h"
 #include "highlight.h"
 #include "host.h"
@@ -8,6 +9,7 @@
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 #include <algorithm>
@@ -104,12 +106,54 @@ Dictionary GojoLanguage::_validate(const String &script, const String &path, boo
     return result;
 }
 
-Dictionary GojoLanguage::_complete_code(const String &, const String &, Object *) const {
+// What scripts can use, read when it is first needed.
+static const Api &script_api() {
+    static const Api api = [] {
+        Api made;
+        const String folder = "res://addons/gojo/mojo/";
+        for (const char *file : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "std_api.txt" }) {
+            read_api(made, FileAccess::get_file_as_string(folder + String(file)).utf8().get_data());
+        }
+        return made;
+    }();
+    return api;
+}
+
+Dictionary GojoLanguage::_complete_code(const String &code, const String &, Object *) const {
+    // Godot marks the caret with this character, and the argument being typed in a hint too.
+    const String mark = String::chr(0xFFFF);
+    Array options;
+    String hint;
+    int64_t caret = code.find(mark);
+    if (caret >= 0) {
+        CharString before = code.substr(0, caret).utf8();
+        std::string text = std::string(before.get_data()) + code.substr(caret + 1).utf8().get_data();
+        Completion found = complete(script_api(), text, size_t(before.length()));
+        for (const Suggestion &s : found.suggestions) {
+            // In the order of Suggestion::Kind.
+            static const CodeCompletionKind kinds[] = { CODE_COMPLETION_KIND_CLASS, CODE_COMPLETION_KIND_FUNCTION, CODE_COMPLETION_KIND_VARIABLE,
+                CODE_COMPLETION_KIND_MEMBER, CODE_COMPLETION_KIND_CONSTANT, CODE_COMPLETION_KIND_PLAIN_TEXT };
+            Dictionary option;
+            option["kind"] = kinds[s.kind];
+            option["display"] = String::utf8(s.name.c_str());
+            option["insert_text"] = String::utf8(s.insert.c_str());
+            option["font_color"] = Color(1, 1, 1);
+            option["icon"] = Variant();
+            option["default_value"] = Variant();
+            option["location"] = s.kind == Suggestion::Variable ? LOCATION_LOCAL : LOCATION_OTHER;
+            options.push_back(option);
+        }
+        if (!found.hint.empty()) {
+            hint = String::utf8(found.hint.substr(0, found.argument).c_str()) + mark +
+                    String::utf8(found.hint.substr(found.argument, found.argument_end - found.argument).c_str()) + mark +
+                    String::utf8(found.hint.substr(found.argument_end).c_str());
+        }
+    }
     Dictionary result;
-    result["result"] = ERR_UNAVAILABLE;
+    result["result"] = OK;
     result["force"] = false;
-    result["call_hint"] = "";
-    result["options"] = Array();
+    result["call_hint"] = hint;
+    result["options"] = options;
     return result;
 }
 

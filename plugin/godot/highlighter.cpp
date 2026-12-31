@@ -25,7 +25,7 @@ void GojoHighlighter::_update_cache() {
     Ref<EditorSettings> settings = EditorInterface::get_singleton()->get_editor_settings();
     auto color = [&](const char *name) -> godot::Color { return settings->get_setting(String("text_editor/theme/highlighting/") + name); };
     colors.clear();
-    // In the order of ::Color.
+    // In the order of CodeColor.
     for (const char *name : { "text_color", "keyword_color", "control_flow_keyword_color", "string_color", "comment_color", "number_color",
                  "symbol_color", "function_color", "gdscript/function_definition_color", "user_type_color", "member_variable_color",
                  "gdscript/annotation_color" }) {
@@ -36,7 +36,7 @@ void GojoHighlighter::_update_cache() {
 }
 
 godot::Color GojoHighlighter::color_of(const Token &token, const String &line) const {
-    if (token.color == ::Color::Type) {
+    if (token.color == CodeColor::Type) {
         String name = line.substr(token.start, token.length);
         static const PackedStringArray basic = String("Int UInt Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64 Byte Float16 Float32 "
                 "Float64 Bool String StringSlice StringLiteral SIMD DType List Dict Set Tuple Optional Span Error").split(" ");

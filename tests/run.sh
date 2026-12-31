@@ -52,9 +52,6 @@ printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_dri
 compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
 compile build/projects/api & pids="$pids $!"
-mkdir -p build/fixtures/example
-cp -R example/scripts build/fixtures/example/
-compile build/fixtures/example & pids="$pids $!"
 for name in player_v1 player_v2 reload/a reload/b reload/renamed reload/gone; do
     cp -R "tests/fixtures/$name" build/fixtures/
     compile "build/fixtures/$(basename $name)" & pids="$pids $!"

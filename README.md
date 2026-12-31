@@ -80,7 +80,8 @@ somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 ## Limits
 
 - macOS on Apple Silicon only, and no exporting of finished games yet.
-- No autocomplete or breakpoints in Godot's script editor.
+- No breakpoints in Godot's script editor. Autocomplete covers Godot's classes, the script itself and
+  the common types of Mojo's library, but not your own other `.mojo` files.
 - No signals declared in Mojo, no `@tool` scripts, and only `ready` and `process` are called.
 - 1,386 of Godot's 14,863 methods are missing, because they use `Variant`, `Array`, `Dictionary`,
   packed arrays, `Callable` or `Signal`, or take a variable number of arguments.
@@ -95,6 +96,7 @@ somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 | `pixi run build` | builds the plugin and installs it into `example/addons/gojo` |
 | `pixi run test` | builds, then runs every test, headless |
 | `pixi run bindings` | regenerates the Godot API from `extension_api.json`, and checks that it compiles |
+| `pixi run std` | updates what autocomplete knows of Mojo's library; run it after updating Mojo |
 
 - `plugin/abi` is the C interface between the plugin and compiled scripts.
 - `plugin/core` builds and loads script libraries, and knows nothing of Godot.

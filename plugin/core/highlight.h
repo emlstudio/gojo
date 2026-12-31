@@ -4,12 +4,12 @@
 #include <vector>
 
 // Finds what to colour in Mojo code, a line at a time.
-enum class Color { Text, Keyword, ControlFlow, String, Comment, Number, Symbol, Call, Definition, Type, Member, Annotation };
+enum class CodeColor { Text, Keyword, ControlFlow, String, Comment, Number, Symbol, Call, Definition, Type, Member, Annotation };
 
 struct Token {
     int start;  // in characters
     int length;
-    Color color;
+    CodeColor color;
 };
 
 // `open` is the quote of a triple-quoted string that is still open: ", ' or 0. It is read for

@@ -61,6 +61,14 @@ func run() -> void:
 		code.text = code.text.replace("One", "One\"\"\"")
 		check(highlighter.get_line_syntax_highlighting(2).values()[0].color != string_color, "and follows edits")
 
+		var offered := suggest(code, good + "        self.node.set_pos")
+		check("set_position(" in offered, "typing self.node.set_pos suggests set_position: %s" % [offered.slice(0, 5)])
+		check("speed" in suggest(code, good + "        self."), "and self. suggests the script's own fields")
+		check("split(" in suggest(code, good + "        var é = \"é\"\n        é."), "with letters outside English too")
+		var start := Time.get_ticks_usec()
+		suggest(code, good + "        S")
+		check(Time.get_ticks_usec() - start < 100000, "quickly: %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
+
 	var output := []
 	OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)
 	check("libgojo" in output[0] and not ".godot/gojo/build" in output[0], "the editor never loads a script library")
@@ -71,6 +79,16 @@ func run() -> void:
 # Whether the script editor would show the script without errors.
 func validate_ok() -> bool:
 	return GojoEditorPlugin.errors_in(PLAYER, FileAccess.get_file_as_string(PLAYER)).is_empty()
+
+
+# What the script editor offers with the caret at the end of some text.
+func suggest(code: CodeEdit, text: String) -> Array:
+	code.cancel_code_completion()
+	code.text = text
+	code.set_caret_line(code.get_line_count() - 1)
+	code.set_caret_column(code.get_line(code.get_line_count() - 1).length())
+	code.request_code_completion(true)
+	return code.get_code_completion_options().map(func(o): return o.insert_text)
 
 
 func has_flame() -> bool:

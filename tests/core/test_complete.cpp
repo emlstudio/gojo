@@ -1,0 +1,167 @@
+#include "complete.h"
+#include "doctest.h"
+
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <sstream>
+
+static const Api &api() {
+    static const Api made = [] {
+        Api a;
+        for (const char *path : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "plugin/std_api.txt" }) {
+            std::ostringstream text;
+            text << std::ifstream(path).rdbuf();
+            read_api(a, text.str());
+        }
+        return a;
+    }();
+    return made;
+}
+
+// The | is the cursor.
+static Completion at(std::string code) {
+    size_t cursor = code.find('|');
+    return complete(api(), code.erase(cursor, 1), cursor);
+}
+
+static const Suggestion *find(const Completion &c, const std::string &name) {
+    auto s = std::find_if(c.suggestions.begin(), c.suggestions.end(), [&](const Suggestion &x) { return x.name == name; });
+    return s == c.suggestions.end() ? nullptr : &*s;
+}
+
+static std::string insert_of(const Completion &c, const std::string &name) {
+    const Suggestion *s = find(c, name);
+    return s ? s->insert : "(not suggested)";
+}
+
+static bool has(const Completion &c, const std::string &name) { return find(c, name) != nullptr; }
+
+static Completion in_script(const std::string &line) {
+    return at("from std.math import sin\nfrom godot import *\n\nLIMIT: Int = 3\n\ndef helper(a: Int) -> Vector2:\n    return Vector2(a, a)\n\n"
+              "struct Player(Script):\n    \"\"\"def fake(self): not code.\"\"\"\n    var node: Sprite2D\n    var speed: Float64\n    var names: List[String]\n    var _time: Float64\n\n"
+              "    def __init__(out self):\n        self.node = Sprite2D()\n        self.speed = 5\n        self.names = []\n        self._time = 0\n\n"
+              "    def jump(mut self, height: Float64) -> Bool:\n        return True\n\n"
+              "    def process(mut self, delta: Float64):\n        var place = self.node.get_position()\n        for name in self.names:\n            pass\n        " + line + "\n");
+}
+
+TEST_CASE("a script's own fields and methods") {
+    Completion c = in_script("self.|");
+    CHECK(has(c, "node"));
+    CHECK(has(c, "_time"));
+    CHECK(has(c, "jump"));
+    CHECK(!has(c, "fake"));
+    CHECK(!has(c, "__init__"));
+    CHECK(insert_of(c, "jump") == "jump(");
+    CHECK(insert_of(c, "speed") == "speed");
+    CHECK(has(in_script("self.sp|"), "speed"));
+}
+
+TEST_CASE("Godot's classes") {
+    Completion c = in_script("self.node.|");
+    CHECK(has(c, "set_texture"));
+    CHECK(has(c, "set_position"));  // from Node2D
+    CHECK(has(c, "get_parent"));    // from Node
+    CHECK(has(c, "is_valid"));      // from Handle
+    CHECK(!has(c, "class_name"));   // static
+    CHECK(insert_of(c, "get_position") == "get_position()");  // it takes nothing
+    CHECK(has(in_script("self.node.get_texture().|"), "get_width"));
+    CHECK(has(in_script("self.node.get_position().|"), "x"));
+    CHECK(has(in_script("self.node.get_node_or_null(\"a.b\").|"), "get_parent"));
+    CHECK(has(in_script("self.node.get_parent().cast[Node2D]().value().|"), "set_position"));
+    CHECK(has(in_script("Sprite2D.|"), "new"));
+    CHECK(!has(in_script("Sprite2D.|"), "set_texture"));
+    CHECK(has(in_script("Side.|"), "SIDE_LEFT"));
+}
+
+TEST_CASE("the types of names are worked out") {
+    CHECK(has(in_script("place.|"), "x"));
+    CHECK(has(in_script("name.|"), "split"));
+    CHECK(has(in_script("helper(1).|"), "y"));
+    CHECK(has(in_script("var a = Node2D.new()\n        a.|"), "set_position"));
+    CHECK(has(in_script("var a = self.node.get_position() * 2\n        a.|"), "x"));
+    CHECK(has(in_script("var a: Timer = x\n        a.|"), "start"));
+    CHECK(has(in_script("self.names.|"), "append"));
+    CHECK(has(in_script("self.names[0].|"), "split"));
+    CHECK(has(in_script("\"text\".|"), "split"));
+    CHECK(in_script("unknown.|").suggestions.empty());
+    CHECK(in_script("1.|").suggestions.empty());
+}
+
+TEST_CASE("names") {
+    Completion c = in_script("s|");
+    CHECK(has(c, "self"));
+    CHECK(has(c, "sin"));
+    CHECK(insert_of(c, "sin") == "sin(");
+    CHECK(has(c, "struct"));
+    CHECK(!has(c, "delta"));  // has no s
+    CHECK(has(in_script("de|"), "delta"));
+    CHECK(has(in_script("pl|"), "place"));
+    CHECK(has(in_script("LI|"), "LIMIT"));
+    CHECK(has(in_script("hel|"), "helper"));
+    CHECK(has(in_script("Spr|"), "Sprite2D"));
+    CHECK(has(in_script("Li|"), "List"));
+    CHECK(!has(in_script("Spr|"), "Sprite2DMethods"));
+    CHECK(has(in_script("var a: Tim|"), "Timer"));
+}
+
+TEST_CASE("imports") {
+    CHECK(has(at("from std.math import s|"), "sin"));
+    CHECK(has(at("from std.math import cos, |"), "sin"));
+    CHECK(insert_of(at("from std.math import |"), "sin") == "sin");
+    CHECK(has(at("from std.|"), "math"));
+    CHECK(has(at("from |"), "godot"));
+    CHECK(has(at("from godot import Sp|"), "Sprite2D"));
+}
+
+TEST_CASE("the calls Gojo makes") {
+    Completion c = at("from godot import *\nstruct A(Script):\n\tvar node: Node\n\tdef |\n");
+    REQUIRE(has(c, "process"));
+    CHECK(insert_of(c, "process") == "process(mut self, delta: Float64):");
+    CHECK(!has(at("struct A(Script):\n    def ready(mut self):\n        pass\n    def |\n"), "ready"));
+}
+
+TEST_CASE("nothing in comments, strings and new names") {
+    CHECK(in_script("# self.|").suggestions.empty());
+    CHECK(in_script("var a = \"self.|\"").suggestions.empty());
+    CHECK(in_script("var a = \"self.|").suggestions.empty());
+    CHECK(in_script("var pl|").suggestions.empty());
+    CHECK(at("struct S|").suggestions.empty());
+}
+
+static std::string argument(const Completion &c) { return c.hint.substr(c.argument, c.argument_end - c.argument); }
+
+TEST_CASE("the call around the cursor") {
+    Completion c = in_script("self.node.set_position(|)");
+    CHECK(c.hint == "set_position(position: Vector2)");
+    CHECK(argument(c) == "position: Vector2");
+    CHECK(argument(in_script("Vector2(1, sin(2), |")) == "");
+    CHECK(in_script("Vector2(1, |").hint == "Vector2(x: Real, y: Real)");
+    CHECK(argument(in_script("Vector2(sin(1), |")) == "y: Real");
+    CHECK(in_script("self.jump(|").hint == "jump(height: Float64) -> Bool");
+    CHECK(in_script("self.node.set_texture(|").hint == "set_texture(texture: Texture2D)");
+    CHECK(in_script("self.|").hint == "");
+}
+
+TEST_CASE("half-written code is no problem") {
+    const std::string code = "from godot import *\nstruct A(Script):\n    var node: Sprite2D\n    def process(mut self, d: Float64):\n        var x = self.node.get_position()[(\"a\", 'b\n        x.y.(]\n";
+    for (size_t i = 0; i <= code.size(); i++) {
+        complete(api(), code.substr(0, i), i);
+        complete(api(), code, i);
+    }
+    CHECK(at("|").hint == "");
+    CHECK(complete(api(), "x", 99).suggestions.empty());
+    in_script("var a = a\n        a.|");  // refers to itself
+}
+
+TEST_CASE("it is quick enough to run on every key") {
+    api();
+    auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 20; i++) {
+        in_script("self.node.get_texture().|");
+        in_script("S|");
+    }
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 40;
+    MESSAGE("a request takes ", ms, " ms");
+    CHECK(ms < 10);
+}

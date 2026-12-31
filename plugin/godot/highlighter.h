@@ -23,7 +23,7 @@ protected:
 private:
     godot::Color color_of(const Token &token, const godot::String &line) const;
 
-    std::vector<godot::Color> colors;  // by ::Color
+    std::vector<godot::Color> colors;  // by CodeColor
     godot::Color base_type, engine_type;
     // The open string at the start of each line, for this version of the text.
     mutable std::vector<char32_t> open;

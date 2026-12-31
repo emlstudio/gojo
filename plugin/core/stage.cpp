@@ -32,15 +32,26 @@ static bool importable(const std::string &path) {
 
 static int line_at(const std::string &text, size_t position) { return 1 + int(std::count(text.begin(), text.begin() + position, '\n')); }
 
-// The runtime's functions that read an argument of a plain type.
-static const std::map<std::string, std::string> PLAIN = { { "Bool", "bool_at" }, { "Int", "int_at" }, { "Float64", "float_at" }, { "String", "text_at" }, { "Vector2", "vector2_at" } };
+// Types that Gojo can pass, besides classes and Lists: Mojo's own, and those in the godot package.
+static const std::set<std::string> OWN = { "Bool", "Int", "Float64", "String", "UInt8" };
+static const std::set<std::string> VALUES = { "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D", "Vector4", "Vector4i", "Plane",
+    "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "RID", "Variant", "Dictionary", "Callable" };
+
+// What a List holds, or the type itself: Node for List[List[Node]].
+static std::string innermost(std::string type) {
+    while (type.rfind("List[", 0) == 0 && type.back() == ']') {
+        type = type.substr(5, type.size() - 6);
+    }
+    return type;
+}
 
 // What Godot calls, and with what.
 static const std::map<std::string, std::vector<std::string>> CALLBACKS = { { "ready", {} }, { "process", { "delta: Float64" } },
     { "physics_process", { "delta: Float64" } }, { "unhandled_input", { "event: InputEvent" } }, { "draw", {} } };
 
 static bool can_pass(const std::string &type, const Api &script, const std::set<std::string> &classes) {
-    return PLAIN.count(type) || (classes.count(type) && !script.types.count(type));
+    std::string inside = innermost(type);
+    return OWN.count(inside) || ((VALUES.count(inside) || classes.count(inside)) && !script.types.count(inside));
 }
 
 std::vector<ScriptMethod> script_methods(const std::string &text, const std::string &script, const std::set<std::string> &classes,
@@ -135,8 +146,9 @@ using Handles = std::map<std::string, std::string>;
 
 // A type as Godot knows it.
 static std::string godot_type(const std::string &type, const Handles &handles) {
-    auto handle = handles.find(type);
-    return handle == handles.end() ? type : handle->second;
+    std::string inside = innermost(type);
+    auto handle = handles.find(inside);
+    return handle == handles.end() ? type : std::string(type).replace(type.find(inside), inside.size(), handle->second);
 }
 
 static std::string types_json(const std::vector<std::string> &types, const Handles &handles) {
@@ -163,7 +175,7 @@ static std::string calls_json(const Entry &script, const Handles &handles) {
 // The handles: each is the script's node, plus the script's methods.
 static std::string nodes_file(const std::vector<Entry> &scripts, const Handles &handles, const ClassList &classes) {
     std::string out = "# Written by Gojo: a type for each script, for other scripts to call its methods.\n"
-                      "from godot import *\nfrom godot.calls import call_script, taken_object\nfrom godot.convert import bool_at, float_at, int_at, vector2_at\nfrom godot.host import ptr\n";
+                      "from godot import *\nfrom godot.calls import call_script\nfrom godot.host import taken\n";
     std::set<std::string> done;
     for (const Entry &script : scripts) {
         std::string name = script.name + "Node";
@@ -185,16 +197,7 @@ static std::string nodes_file(const std::vector<Entry> &scripts, const Handles &
             }
             call += ")";
             out += "\n    def " + m.name + "(self" + arguments + ")" + (m.returns.empty() ? "" : " -> " + m.returns) + ":\n";
-            auto plain = PLAIN.find(m.returns);
-            if (m.returns.empty()) {
-                out += "        _ = " + call + "\n";
-            } else if (m.returns == "String") {
-                out += "        return " + call + ".take()\n";
-            } else if (plain == PLAIN.end()) {
-                out += "        return taken_object[" + m.returns + "](" + call + ")\n";
-            } else {
-                out += "        var _ret = " + call + "\n        return " + plain->second + "(ptr(_ret), 0)\n";
-            }
+            out += m.returns.empty() ? "        _ = " + call + "\n" : "        return taken[" + m.returns + "](" + call + ")\n";
         }
     }
     return out;
@@ -221,8 +224,7 @@ static std::string call_function(const std::vector<Entry> &scripts) {
             const ScriptMethod &m = scripts[i].methods[j];
             std::string call = "s." + m.name + "(";
             for (size_t k = 0; k < m.types.size(); k++) {
-                auto plain = PLAIN.find(m.types[k]);
-                call += (k ? ", " : "") + (plain == PLAIN.end() ? "object_at[" + m.types[k] + "]" : plain->second) + "(args, " + std::to_string(k) + ")";
+                call += (k ? ", arg[" : "arg[") + m.types[k] + "](args, " + std::to_string(k) + ")";
             }
             call += ")";
             out += "        if method == " + std::to_string(j) + " and count == " + std::to_string(m.types.size()) + ":\n            " +
@@ -238,14 +240,15 @@ static std::string entry_file(const std::vector<Entry> &scripts, const Handles &
     for (const Entry &script : scripts) {
         for (const ScriptMethod &m : script.methods) {
             for (const std::string &type : m.types) {
-                if (!PLAIN.count(type)) {
-                    classes.insert(type);
+                std::string name = innermost(type);
+                if (!OWN.count(name)) {
+                    classes.insert(name);
                 }
             }
         }
     }
     for (const std::string &name : classes) {
-        out += (handles.count(name) ? "from game.nodes import " : "from godot.generated.classes import ") + name + "\n";
+        out += (handles.count(name) ? "from game.nodes import " : VALUES.count(name) ? "from godot import " : "from godot.generated.classes import ") + name + "\n";
     }
     for (size_t i = 0; i < scripts.size(); i++) {
         std::string module = scripts[i].path.substr(0, scripts[i].path.size() - 5);

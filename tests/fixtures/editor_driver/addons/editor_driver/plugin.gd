@@ -103,6 +103,31 @@ func run() -> void:
 	player = open_player()
 	check(player.get("label") == player.get_node("../Title") and player.get("skin") is GradientTexture2D, "and is there when the scene is opened again")
 
+	print("EXPECT_ERROR Parameter \"t\" is null")
+	save(good.replace("    var _time: Float64\n", "    var _time: Float64\n    var friends: List[Label]\n    var skins: List[Texture2D]\n    var numbers: List[Int]\n    var rows: List[List[Int]]\n    var tweens: List[Tween]\n    var stats: Dictionary\n    var tint: Color\n").replace("        self._time = 0.0\n", "        self._time = 0.0\n        self.friends = List[Label]()\n        self.skins = List[Texture2D]()\n        self.numbers = [1, 2]\n        self.rows = List[List[Int]]()\n        self.tweens = List[Tween]()\n        self.stats = Dictionary()\n        self.tint = Color(1, 0, 0, 1)\n"))
+	check(await until(func(): return "friends" in shown(player)), "fields for lists appear: %s" % [shown(player)])
+	for p in player.get_property_list():
+		hints[p.name] = [p.type, p.hint, p.hint_string]
+	check(hints.friends == [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "%d/%d:Label" % [TYPE_OBJECT, PROPERTY_HINT_NODE_TYPE]], "offering nodes: %s" % [hints.friends])
+	check(hints.skins == [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "%d/%d:Texture2D" % [TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE]], "or files: %s" % [hints.skins])
+	check(hints.numbers == [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "%d:" % TYPE_INT], "or numbers: %s" % [hints.numbers])
+	check(hints.rows == [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "%d:%d:" % [TYPE_ARRAY, TYPE_INT]], "or lists: %s" % [hints.rows])
+	check(hints.stats[0] == TYPE_DICTIONARY and hints.tint[0] == TYPE_COLOR and player.get("tint") == Color.RED, "dictionaries and colours show too")
+	check(not "tweens" in shown(player), "and a list of what can't be chosen doesn't")
+	EditorInterface.save_scene()
+	check(not "numbers = " in FileAccess.get_file_as_string("res://main.tscn"), "a default isn't saved")
+	var friends: Array[Label] = [player.get_node("../Title")]
+	player.set("friends", friends)
+	var numbers: Array[int] = [1, 2, 3]
+	player.set("numbers", numbers)
+	player.set("stats", { "hp": 3 })
+	check(player.get_script().get_property_default_value("numbers") == [1, 2], "changing a list leaves its default alone")
+	print("EXPECT_ERROR Parameter \"t\" is null")
+	EditorInterface.save_scene()
+	EditorInterface.reload_scene_from_path("res://main.tscn")
+	player = open_player()
+	check(player.get("friends") == [player.get_node("../Title")] and player.get("numbers") == [1, 2, 3] and player.get("stats") == { "hp": 3 }, "they are saved with the scene: %s %s %s" % [player.get("friends"), player.get("numbers"), player.get("stats")])
+
 	var args := PackedStringArray(["area:Area2D", "from:int", "name:StringName", "x:float", "on:bool"])
 	var made := "def on_x(mut self, area: Area2D, from_: Int, name: String, x: Float64, on: Bool):"
 	check(GojoLanguage.make_handler("on_x", args, good) == "    %s\n        pass\n" % made, "Connect writes a method: %s" % GojoLanguage.make_handler("on_x", args, good))

@@ -45,8 +45,67 @@ func _initialize() -> void:
 	for v in vanishers:
 		v.free()
 	probe.free()
+	await boxes()
 	print("TEST DONE")
 	quit()
+
+
+
+func boxes() -> void:
+	var node := Node2D.new()
+	node.set_script(load("res://scripts/boxes.mojo"))
+	var shape := Polygon2D.new()
+	shape.name = "Shape"
+	shape.add_to_group("things")
+	node.add_child(shape)
+	var label := Label.new()
+	label.name = "Label"
+	label.add_to_group("things")
+	node.add_child(label)
+	root.add_child(node)
+	said(node, "look", ["Shape Label ", "2", "0"])
+	said(node, "draw_shape", ["3 5.0"], [shape])
+	check(shape.polygon == PackedVector2Array([Vector2(0, 0), Vector2(5, 0), Vector2(0, 5)]), "a packed array can be set: %s" % shape.polygon)
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = "shader_type canvas_item; uniform vec4 tint; uniform float amount;"
+	node.call("shade", material)
+	check(material.get_shader_parameter("tint") == Color.RED and material.get_shader_parameter("amount") == 0.5, "shader parameters can be set")
+	print("EXPECT_ERROR Object.call: there is no such method")
+	said(node, "calls", ["Renamed", str(node.get_index())])
+	await process_frame
+	check(node.get("log") == "deferred\n", "a call can wait for the end of the frame: %s" % node.get("log"))
+	node.set("log", "")
+	node.call("animate")
+	await create_timer(0.3).timeout
+	check(node.position == Vector2(10, 20) and node.get("log") == "tween done\n", "tweens run and call back: %s %s" % [node.position, node.get("log")])
+	node.set("log", "")
+	said(node, "json", ["3 2", '{"names":["a","b"],"wins":3.0}'])
+	said(node, "find", ["bc c"])
+	said(node, "mesh", ["1 13"])
+	said(node, "paths", ["2 ../b"], [label])
+	print("EXPECT_ERROR from a script")
+	said(node, "functions", ["True", "a1(1.0, 2.0)", "2.0", "round", "True 2"])
+	var other := Node2D.new()
+	root.add_child(other)
+	node.call("connect_to", other)
+	node.set("log", "")
+	other.visible = false
+	check(node.get("log") == "tween done\n", "connect takes a Callable")
+	node.call("churn")
+	var memory := OS.get_static_memory_usage()
+	node.call("churn")
+	check(OS.get_static_memory_usage() - memory < 100000, "calls leave no memory behind: %d bytes" % (OS.get_static_memory_usage() - memory))
+	other.free()
+	node.free()
+
+
+func said(node: Node, method: String, lines: Array, args := []) -> void:
+	node.set("log", "")
+	node.callv(method, args)
+	var log: PackedStringArray = node.get("log").split("\n", false)
+	node.set("log", "")
+	check(Array(log) == lines, "%s: %s" % [method, log])
 
 
 func check(ok: bool, what: String) -> void:

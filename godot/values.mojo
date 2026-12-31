@@ -1,4 +1,41 @@
 # Godot's plain values. Each has the same layout in memory as in Godot.
+from std.ffi import external_call
+from std.memory import Pointer
+from std.reflection import reflect
+from std.sys import size_of
+
+from .host import GodotValue, Text, ptr
+
+
+trait PlainValue(Defaultable, GodotValue):
+    @staticmethod
+    def _type_name() -> String:
+        return String(reflect[Self].base_name())
+
+    @staticmethod
+    def _item_size() -> Int:
+        return size_of[Self]()
+
+    def _store(self) -> Text:
+        var out = Text()
+        out.type = -1
+        out.bits = external_call["gojo_host_box_plain", UInt64](Self._godot_type(), Pointer(to=self))
+        return out
+
+    def _json(self) -> String:
+        """Its bytes, as 32-bit numbers: exact, and the same for all these types."""
+        var words = Pointer(to=self).unsafe_bitcast[UInt32]()
+        var out = String("[")
+        for i in range(size_of[Self]() // 4):
+            out += ("" if i == 0 else ", ") + String(words.unsafe_offset(i)[])
+        return out + "]"
+
+    @staticmethod
+    def _load(value: Text) -> Self:
+        var out = Self()
+        external_call["gojo_host_unbox_plain", NoneType](value.bits, Self._godot_type(), ptr(out))
+        external_call["gojo_host_box_free", NoneType](value.bits)
+        return out^
 
 
 struct Real(ImplicitlyCopyable, Movable):
@@ -27,7 +64,7 @@ struct Real(ImplicitlyCopyable, Movable):
         self.value = Float32(value)
 
 
-struct Vector2(Defaultable, ImplicitlyCopyable, Movable):
+struct Vector2(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Float32
     var y: Float32
 
@@ -48,8 +85,23 @@ struct Vector2(Defaultable, ImplicitlyCopyable, Movable):
     def __mul__(self, scale: Real) -> Self:
         return Self(self.x * scale.value, self.y * scale.value)
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 5
 
-struct Vector3(Defaultable, ImplicitlyCopyable, Movable):
+    def _store(self) -> Text:  # small enough to go without a box
+        var out = Text()
+        out.type = 5
+        out.bits = Pointer(to=self).unsafe_bitcast[UInt64]()[]
+        return out
+
+    @staticmethod
+    def _load(value: Text) -> Self:
+        var bits = value.bits
+        return Pointer(to=bits).unsafe_bitcast[Self]()[]
+
+
+struct Vector3(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Float32
     var y: Float32
     var z: Float32
@@ -73,8 +125,12 @@ struct Vector3(Defaultable, ImplicitlyCopyable, Movable):
     def __mul__(self, scale: Real) -> Self:
         return Self(self.x * scale.value, self.y * scale.value, self.z * scale.value)
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 9
 
-struct Vector2i(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Vector2i(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Int32
     var y: Int32
 
@@ -86,8 +142,12 @@ struct Vector2i(Defaultable, ImplicitlyCopyable, Movable):
         self.x = Int32(x)
         self.y = Int32(y)
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 6
 
-struct Vector3i(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Vector3i(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Int32
     var y: Int32
     var z: Int32
@@ -102,8 +162,12 @@ struct Vector3i(Defaultable, ImplicitlyCopyable, Movable):
         self.y = Int32(y)
         self.z = Int32(z)
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 10
 
-struct Vector4(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Vector4(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Float32
     var y: Float32
     var z: Float32
@@ -121,8 +185,12 @@ struct Vector4(Defaultable, ImplicitlyCopyable, Movable):
         self.z = z.value
         self.w = w.value
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 12
 
-struct Vector4i(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Vector4i(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Int32
     var y: Int32
     var z: Int32
@@ -140,8 +208,12 @@ struct Vector4i(Defaultable, ImplicitlyCopyable, Movable):
         self.z = Int32(z)
         self.w = Int32(w)
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 13
 
-struct Color(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Color(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var r: Float32
     var g: Float32
     var b: Float32
@@ -159,8 +231,12 @@ struct Color(Defaultable, ImplicitlyCopyable, Movable):
         self.b = b.value
         self.a = a.value
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 20
 
-struct Quaternion(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Quaternion(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Float32
     var y: Float32
     var z: Float32
@@ -178,8 +254,12 @@ struct Quaternion(Defaultable, ImplicitlyCopyable, Movable):
         self.z = z.value
         self.w = w.value
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 15
 
-struct Rect2(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Rect2(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var position: Vector2
     var size: Vector2
 
@@ -191,8 +271,12 @@ struct Rect2(Defaultable, ImplicitlyCopyable, Movable):
         self.position = position
         self.size = size
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 7
 
-struct Rect2i(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Rect2i(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var position: Vector2i
     var size: Vector2i
 
@@ -204,8 +288,12 @@ struct Rect2i(Defaultable, ImplicitlyCopyable, Movable):
         self.position = position
         self.size = size
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 8
 
-struct Transform2D(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Transform2D(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Vector2
     var y: Vector2
     var origin: Vector2
@@ -220,8 +308,12 @@ struct Transform2D(Defaultable, ImplicitlyCopyable, Movable):
         self.y = y
         self.origin = origin
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 11
 
-struct Plane(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Plane(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var normal: Vector3
     var d: Float32
 
@@ -233,8 +325,12 @@ struct Plane(Defaultable, ImplicitlyCopyable, Movable):
         self.normal = normal
         self.d = d
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 14
 
-struct AABB(Defaultable, ImplicitlyCopyable, Movable):
+
+struct AABB(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var position: Vector3
     var size: Vector3
 
@@ -246,8 +342,12 @@ struct AABB(Defaultable, ImplicitlyCopyable, Movable):
         self.position = position
         self.size = size
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 16
 
-struct Basis(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Basis(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     """A 3D rotation and scale. Godot keeps it as rows; x(), y() and z() are the axes,
     which are its columns, as in Godot's documentation."""
 
@@ -273,8 +373,12 @@ struct Basis(Defaultable, ImplicitlyCopyable, Movable):
     def z(self) -> Vector3:
         return Vector3(self.row0.z, self.row1.z, self.row2.z)
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 17
 
-struct Transform3D(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Transform3D(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var basis: Basis
     var origin: Vector3
 
@@ -286,8 +390,12 @@ struct Transform3D(Defaultable, ImplicitlyCopyable, Movable):
         self.basis = basis
         self.origin = origin
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 18
 
-struct Projection(Defaultable, ImplicitlyCopyable, Movable):
+
+struct Projection(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var x: Vector4
     var y: Vector4
     var z: Vector4
@@ -305,9 +413,17 @@ struct Projection(Defaultable, ImplicitlyCopyable, Movable):
         self.z = z
         self.w = w
 
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 19
 
-struct RID(Defaultable, ImplicitlyCopyable, Movable):
+
+struct RID(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     var id: UInt64
 
     def __init__(out self):
         self.id = 0
+
+    @staticmethod
+    def _godot_type() -> Int32:
+        return 23

@@ -68,9 +68,55 @@ class GenApi(unittest.TestCase):
         self.assertEqual(gen_api.type_name("Script"), "GodotScript")
 
     def test_unsupported_methods_are_counted(self):
-        # emit_signal, connect, set_script and get_connected_joypads
-        self.assertEqual(self.out.skipped, 4)
-        self.assertNotIn("emit_signal", self.out.mojo)
+        self.assertEqual(self.out.skipped, 1)
+        self.assertNotIn("tween_await", self.out.mojo)  # takes a Signal
+
+    def test_arrays_are_lists(self):
+        self.assertIn('''
+    def get_children(self, include_internal: Bool = False) -> List[Node]:
+        return _call_boxed[List[Node]]({}, self.instance_id(), [include_internal._store()])
+'''.format(self.number("Node", "get_children")), self.out.mojo)
+        self.assertIn("def set_polygon(self, polygon: List[Vector2]):", self.out.mojo)
+        self.assertIn("def get_connected_joypads() -> List[Int]:", self.out.mojo)
+
+    def test_types_of_arrays(self):
+        types = {"Array": "List[Variant]", "typedarray::StringName": "List[String]", "typedarray::PackedVector2Array": "List[List[Vector2]]",
+                 "typedarray::Array": "List[List[Variant]]", "PackedByteArray": "List[UInt8]", "PackedInt32Array": "List[Int]", "PackedFloat32Array": "List[Float64]"}
+        generator = gen_api.Generator(SAMPLE)
+        for godot, mojo in types.items():
+            self.assertEqual((generator.kind(godot), generator.mojo_type(godot)), ("b", mojo))
+        self.assertIsNone(generator.kind("typedarray::Nothing"))
+
+    def test_variants(self):
+        self.assertIn("def set_shader_parameter(self, param: String, value: Variant):", self.out.mojo)
+
+    def test_any_number_of_arguments(self):
+        self.assertIn('''
+    def call(self, method: String, *args: Variant) -> Variant:
+        var _args: List[Text] = [method._store()]
+        for _i in range(len(args)):
+            _args.append(args[_i]._store())
+        return _call_boxed[Variant]({}, self.instance_id(), _args^)
+'''.format(self.number("Object", "call")), self.out.mojo)
+
+    def test_boxed_defaults(self):
+        self.assertIn("blend_shapes: List[List[Variant]] = List[List[Variant]](), lods: Dictionary = Dictionary(box=0), flags: Int = 0)", self.out.mojo)
+        self.assertIn("def get_string(self, name: Variant = Variant()) -> String:", self.out.mojo)  # 0, which Mojo can't make a Variant of at compile time
+        self.assertIn("(Variant(0) if name.is_null() else name)._store()", self.out.mojo)
+
+    def test_functions(self):
+        self.assertIn('''
+    @staticmethod
+    def randf_range(from_: Float64, to: Float64) -> Float64:
+        return _call_function[Float64]({}, [from_._store(), to._store()])
+'''.format(self.function("randf_range")), self.out.functions)
+        self.assertIn("def push_error(*args: Variant):", self.out.functions)
+        self.assertIn("def lerp(from_: Variant, to: Variant, weight: Variant) -> Variant:", self.out.functions)
+        self.assertIn("def var_to_bytes(variable: Variant) -> List[UInt8]:", self.out.functions)
+        self.assertIn('{ "randf_range", 92296394, { 3, 3 }, 3, false },', self.out.function_table)
+        self.assertIn('{ "push_error", 2648703342, {}, 0, true },', self.out.function_table)
+        for name in ["sin", "max", "instance_from_id"]:  # Mojo has the first two, and handles have from_id
+            self.assertNotIn("def {}(".format(name), self.out.functions)
 
     def test_method_table(self):
         self.assertIn('{ "Node2D", "set_position", 743155724, "p", \'v\', 0 },', self.out.table)
@@ -84,6 +130,10 @@ class GenApi(unittest.TestCase):
     def test_output_is_stable(self):
         again = gen_api.generate(SAMPLE)
         self.assertEqual((again.mojo, again.table, again.hash), (self.out.mojo, self.out.table, self.out.hash))
+
+    def function(self, name):
+        rows = [r for r in self.out.function_table.splitlines() if r.startswith("{ ")]
+        return next(i for i, r in enumerate(rows) if '"{}"'.format(name) in r)
 
     def number(self, class_name, method):
         rows = [r for r in self.out.table.splitlines() if r.startswith("{ ")]

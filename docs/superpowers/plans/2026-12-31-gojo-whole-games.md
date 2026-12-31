@@ -31,10 +31,10 @@ One review at the end of each part, not per task. **Stop after each part** for E
   - [x] Task 6: The Pong game
   - [ ] Review, fix, Eric tries it
 - [ ] **Part 2: Arrays, dictionaries and `Variant`**
-  - [ ] Task 7: Any Godot value in Mojo (build-time gate)
-  - [ ] Task 8: The missing methods and Godot's global functions
-  - [ ] Task 9: Lists and dictionaries as script fields
-  - [ ] Task 10: Pong uses them
+  - [x] Task 7: Any Godot value in Mojo (build-time gate)
+  - [x] Task 8: The missing methods and Godot's global functions
+  - [x] Task 9: Lists and dictionaries as script fields
+  - [x] Task 10: Pong uses them
   - [ ] Review, fix, Eric tries it
 - [ ] **Part 3: Exporting**
   - [ ] Task 11: Prove an exported game runs without Mojo (gate)
@@ -219,8 +219,8 @@ Seen on the way: a method called while another method of the same script was sti
 
 ### Part 1 review
 
-- [ ] Review Part 1 against the design and Review Focus lines 1 to 4. Fix what matters, each with a test that failed first. `pixi run test` exits 0 here and in a clean copy.
-- [ ] Eric plays Pong, connects a signal in the Signals tab, and drags a node and a scene into fields. **Stop here until they say to go on.**
+- [x] Review Part 1 against the design and Review Focus lines 1 to 4. Fix what matters, each with a test that failed first. `pixi run test` exits 0 here and in a clean copy.
+- [ ] Eric plays Pong, connects a signal in the Signals tab, and drags a node and a scene into fields. **Stop here until they say to go on.** *(Eric played Pong on 2026-12-31, with Part 2's changes: it works. Still open: the Signals tab, and dragging a node and a scene into fields.)*
 
 ---
 
@@ -256,16 +256,16 @@ Rejected: a live `Array` type sharing Godot's own array. It avoids copies, but e
 - Produces, C interface: `GOJO_BOX = -1`, a `GojoValue` whose `i` is the address of a `Variant` that the receiver owns. Host functions: `uint64_t gojo_host_box(const GojoValue *)`, `uint64_t gojo_host_box_copy(uint64_t)`, `void gojo_host_box_free(uint64_t)`, `uint8_t gojo_host_unbox(uint64_t box, int32_t type, GojoValue *out)`, `uint64_t gojo_host_box_list(int32_t type, const GojoValue *class_name, const void *items, int64_t count)`, `int64_t gojo_host_list_read(uint64_t box, void *items, int64_t capacity)`, `uint64_t gojo_host_box_get(uint64_t box, uint64_t key)`, `void gojo_host_box_set(uint64_t box, uint64_t key, uint64_t value)`.
 - Produces, Mojo: `Variant` (implicit from every supported type), with `get[T](self) -> Optional[T]`, `type_name(self) -> String` and `is_null(self) -> Bool`. `Dictionary` with `__getitem__`, `__setitem__`, `__contains__`, `__len__`, `get[T](self, key: Variant) -> Optional[T]`, `keys(self) -> List[Variant]` and `erase(self, key: Variant)`. `Callable(method: String)` and `Callable(node, method)`.
 
-- [ ] **Step 1: Write the failing test `values.gd`:**
+- [x] **Step 1: Write the failing test `values.gd`:**
   - Each type goes to Godot and back unchanged as a `Variant`: the five plain ones, every type in `values.mojo`, a node, a resource, a list, a dictionary in a dictionary, and null.
   - `get[Int]` on text is `None`. On `2.0` it is 2, as fields convert.
   - A dictionary passed to GDScript and changed there is changed in Mojo. A list isn't.
   - 100,000 `Vector2`s go each way in under 20 ms.
   - Creating, copying and dropping 10,000 of each leaves `Performance.OBJECT_COUNT` as it was, and a resource held only by a dictionary goes with it.
   - They work as arguments of signals and script methods.
-- [ ] **Step 2: Run it.** Expected: FAIL, because there is no `Variant`.
-- [ ] **Step 3: Implement.** Plain numbers and vectors in lists are copied in one block, and the rest one at a time.
-- [ ] **Step 4: Gate.** `pixi run test`. Expected: exit 0, and `slice.py`'s median is under 2 s. If it is over, find what `variant.mojo` costs with `tests/project/tests/time_builds.gd` before going on.
+- [x] **Step 2: Run it.** Expected: FAIL, because there is no `Variant`.
+- [x] **Step 3: Implement.** Plain numbers and vectors in lists are copied in one block, and the rest one at a time.
+- [x] **Step 4: Gate.** `pixi run test`. Expected: exit 0, and `slice.py`'s median is under 2 s. If it is over, find what `variant.mojo` costs with `tests/project/tests/time_builds.gd` before going on.
 
 ### Task 8: The missing methods and Godot's global functions
 
@@ -274,37 +274,37 @@ Rejected: a live `Array` type sharing Godot's own array. It avoids copies, but e
 **Interfaces:**
 - Produces: `kind()` gives `"b"` (boxed) for `Variant`, `Dictionary`, `Callable`, `Array`, `typedarray::T` and packed arrays, and `mojo_type()` their Mojo type. A method with a variable number of arguments takes `*args: Variant` last. `Godot`'s functions are generated into `godot/generated/functions.mojo`.
 
-- [ ] **Step 1: Write the failing generator tests.** From the sample: `get_children(self, include_internal: Bool = False) -> List[Node]`, `set_shader_parameter(self, param: String, value: Variant)`, `call(self, method: String, *args: Variant) -> Variant`. A default of `[]`, `{}` or `null` is kept. `tween_await` is skipped.
-- [ ] **Step 2: Write the failing cases in `api.gd`:** `get_children`, `get_nodes_in_group`, `tween_property`, `set_shader_parameter`, `Polygon2D.set_polygon` and `get_polygon`, `call_deferred`, `Callable` with `tween_callback`, `JSON.parse_string` and `stringify`, and `Godot.randf_range`. `Godot.push_error("x")` logs an error.
-- [ ] **Step 3: Run them.** Expected: FAIL, because these methods are skipped.
-- [ ] **Step 4: Implement, then `pixi run bindings`.** Expected: 4 methods skipped, and the whole package compiles.
-- [ ] **Step 5: Autocomplete:** `self.node.get_children()[0].` suggests `Node`'s methods, and `Godot.` the functions. Test both.
-- [ ] **Step 6: Run everything.** `pixi run test`. Expected: exit 0, with the median still under 2 s.
+- [x] **Step 1: Write the failing generator tests.** From the sample: `get_children(self, include_internal: Bool = False) -> List[Node]`, `set_shader_parameter(self, param: String, value: Variant)`, `call(self, method: String, *args: Variant) -> Variant`. A default of `[]`, `{}` or `null` is kept. `tween_await` is skipped.
+- [x] **Step 2: Write the failing cases in `api.gd`:** `get_children`, `get_nodes_in_group`, `tween_property`, `set_shader_parameter`, `Polygon2D.set_polygon` and `get_polygon`, `call_deferred`, `Callable` with `tween_callback`, `JSON.parse_string` and `stringify`, and `Godot.randf_range`. `Godot.push_error("x")` logs an error.
+- [x] **Step 3: Run them.** Expected: FAIL, because these methods are skipped.
+- [x] **Step 4: Implement, then `pixi run bindings`.** Expected: 4 methods skipped, and the whole package compiles.
+- [x] **Step 5: Autocomplete:** `self.node.get_children()[0].` suggests `Node`'s methods, and `Godot.` the functions. Test both.
+- [x] **Step 6: Run everything.** `pixi run test`. Expected: exit 0, with the median still under 2 s.
 
 ### Task 9: Lists and dictionaries as script fields
 
 **Files:** Modify `godot/runtime.mojo`, `plugin/godot/{description,instance,values}.*`. Test: `tests/project/tests/objects.gd`, `editor_driver`.
 
-- [ ] **Step 1: Write the failing tests.** Fields of type `List[T]`, where `T` is a plain field type, any type in `values.mojo` or a handle, and `Dictionary` fields:
+- [x] **Step 1: Write the failing tests.** Fields of type `List[T]`, where `T` is a plain field type, any type in `values.mojo` or a handle, and `Dictionary` fields:
   - They show in the Inspector as a typed array (`PROPERTY_HINT_TYPE_STRING`) or a dictionary, are saved in the scene, and keep their default otherwise.
   - They survive a reload, hidden ones included. A `List[Int]` changed to `List[Float64]` converts; one changed to `List[String]` takes its default.
   - 50 reloads don't change the reference count of a texture in a `List[Texture2D]`.
   - `Color`, `Vector2i`, `Vector3`, `Rect2` and the other types in `values.mojo` also work as plain fields.
-- [ ] **Step 2: Run them.** Expected: FAIL, because such fields aren't in the description.
-- [ ] **Step 3: Implement, and run everything.** `pixi run test`. Expected: exit 0.
+- [x] **Step 2: Run them.** Expected: FAIL, because such fields aren't in the description.
+- [x] **Step 3: Implement, and run everything.** `pixi run test`. Expected: exit 0.
 
 ### Task 10: Pong uses them
 
 **Files:** Modify `pong/scripts/main.mojo`, `pong/main.tscn`, `tests/pong.gd`, `README.md`.
 
-- [ ] **Step 1: Write the failing cases in `pong.gd`:** a point makes the score's scale jump to 1.5 and back within 0.3 s, with a tween. Wins and losses are kept in `user://pong.json`, shown before the first serve, and survive a restart. A damaged file counts as 0 and 0.
-- [ ] **Step 2: Run it.** Expected: FAIL, because neither exists.
-- [ ] **Step 3: Implement, and run everything.** `pixi run test`. Expected: exit 0. Update the README's Limits.
+- [x] **Step 1: Write the failing cases in `pong.gd`:** a point makes the score's scale jump to 1.5 and back within 0.3 s, with a tween. Wins and losses are kept in `user://pong.json`, shown before the first serve, and survive a restart. A damaged file counts as 0 and 0.
+- [x] **Step 2: Run it.** Expected: FAIL, because neither exists.
+- [x] **Step 3: Implement, and run everything.** `pixi run test`. Expected: exit 0. Update the README's Limits.
 
 ### Part 2 review
 
-- [ ] Review Part 2 against its Design and Review Focus line 4, and fix as in Part 1.
-- [ ] Eric tries it. **Stop here until they say to go on.**
+- [x] Review Part 2 against its Design and Review Focus line 4, and fix as in Part 1.
+- [ ] Eric tries it. **Stop here until they say to go on.** *(Eric played Pong and said "Looks good. Continue" on 2026-12-31. They haven't said whether they tried a list field in the Inspector.)*
 
 ---
 

@@ -20,6 +20,8 @@ project() {
 play() {
     mkdir -p "build/projects/$2/addons" "build/projects/$2/tests" "build/projects/$2/.godot"
     (cd "$1" && tar cf - --exclude ./addons --exclude ./.godot .) | tar xf - -C "build/projects/$2"
+    # Its own name, because user:// goes by that: a test must not touch what someone's own game has saved.
+    sed 's|^config/name=.*|config/name="Gojo test of '"$2"'"|' "$1/project.godot" > "build/projects/$2/project.godot"
     cp -R build/addon "build/projects/$2/addons/gojo"
     cp "tests/$2.gd" "build/projects/$2/tests/"
     echo "res://addons/gojo/gojo.gdextension" > "build/projects/$2/.godot/extension_list.cfg"
@@ -56,12 +58,16 @@ project callbacks
 project signals
 project objects
 project together
+project values
+project fields
 play pong pong
 cp tests/fixtures/spawn/scripts/*.mojo build/projects/spawn/scripts/
 cp tests/fixtures/callbacks/scripts/*.mojo build/projects/callbacks/scripts/
 cp -R tests/fixtures/signals/. build/projects/signals/
 cp -R tests/fixtures/objects/. build/projects/objects/
 cp tests/fixtures/together/scripts/*.mojo build/projects/together/scripts/
+cp tests/fixtures/fields/scripts/*.mojo build/projects/fields/scripts/
+cp tests/fixtures/values/scripts/*.mojo build/projects/values/scripts/
 cp tests/fixtures/api/scripts/*.mojo build/projects/api/scripts/
 project editor
 rm -rf build/projects/editor/.godot/gojo
@@ -74,6 +80,8 @@ compile build/projects/signals & pids="$pids $!"
 compile build/projects/objects & pids="$pids $!"
 compile build/projects/together & pids="$pids $!"
 compile build/projects/pong & pids="$pids $!"
+compile build/projects/fields & pids="$pids $!"
+compile build/projects/values & pids="$pids $!"
 compile build/projects/api & pids="$pids $!"
 for name in player_v1 player_v2 reload/a reload/b reload/renamed reload/gone; do
     cp -R "tests/fixtures/$name" build/fixtures/
@@ -93,11 +101,12 @@ rm -rf build/projects/slice/.godot/gojo
 
 [ "$1" = prepare ] && exit 0
 godot_test() { name=$1; shift; python3 tests/godot/run.py 60 "build/projects/$name" "$@" --script "res://tests/$name.gd"; }
-godot_test reload & long="$!"  # these two are long, but mostly waiting
+godot_test reload & long="$!"  # these are long, but mostly waiting
 godot_test objects & long="$long $!"
+godot_test fields & long="$long $!"
 build/core_tests -ns & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"
-for name in attach api build spawn threads callbacks signals together; do
+for name in attach api build spawn threads callbacks signals together values; do
     godot_test $name & pids="$pids $!"
 done
 godot_test pong --fixed-fps 60 & pids="$pids $!"

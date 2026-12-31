@@ -1,9 +1,10 @@
 from std.ffi import external_call
 
+from .generated.functions import GodotFunctions
 from .host import Text, ptr
 
 
-struct Godot:
+struct Godot(GodotFunctions):
     """Godot's own functions."""
 
     @staticmethod

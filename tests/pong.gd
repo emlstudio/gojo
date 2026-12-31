@@ -2,6 +2,7 @@ extends SceneTree
 # Plays pong/, as fast as the computer can: run it with --fixed-fps 60.
 
 const BALL := "res://scripts/ball.mojo"
+const RECORD := "user://pong.json"
 const MIDDLE := Vector2(576, 324)
 
 var main: Node
@@ -11,6 +12,11 @@ var right: Area2D
 
 
 func _initialize() -> void:
+	if not OS.get_user_data_dir().ends_with("Gojo test of pong"):
+		print("FAILED: this would overwrite the record in ", OS.get_user_data_dir())
+		quit()
+		return
+	DirAccess.remove_absolute(RECORD)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await steps(3)
@@ -20,8 +26,10 @@ func _initialize() -> void:
 	await steps(20)
 	check(ball.position == MIDDLE, "the ball waits in the middle")
 	check(text("Message") != "", "and a message says what to do")
+	check(text("Record") == "Wins 0, losses 0", "so does the record: %s" % text("Record"))
 	await tap(KEY_SPACE)
 	await steps(5)
+	check(text("Record") == "", "which goes while playing")
 	check(ball.position != MIDDLE and text("Message") == "", "Space serves")
 	check(is_equal_approx(speed(), 400), "at 400: %s" % speed())
 
@@ -49,7 +57,14 @@ func _initialize() -> void:
 	check(missed == 0, "and never goes through a paddle: %d of 200" % missed)
 
 	place(Vector2(1000, 20), Vector2(900, 0))
-	await steps(20)
+	var label: Label = main.get_node("LeftScore")
+	while label.text == "0":
+		await physics_frame
+	check(label.scale.x > 1.4 and label.scale.x <= 1.5, "a point makes the score jump: %s" % label.scale)
+	await steps(9)
+	check(label.scale.x > 1.0 and label.scale.x < 1.5, "and shrink: %s" % label.scale)
+	await steps(11)
+	check(label.scale == Vector2.ONE and main.get_node("RightScore").scale == Vector2.ONE, "back to its size within 0.3 s: %s" % label.scale)
 	check(text("LeftScore") == "1" and text("RightScore") == "0", "leaving on the right is the player's point")
 	check(ball.position == MIDDLE and speed() == 0, "and the ball is back in the middle")
 	await tap(KEY_SPACE)
@@ -105,18 +120,40 @@ func _initialize() -> void:
 		place(Vector2(1000, 20), Vector2(900, 0))
 		await steps(20)
 	check(text("LeftScore") == "11" and "win" in text("Message"), "11 points win: %s" % text("Message"))
+	check(text("Record") == "Wins 1, losses 0", "and are counted: %s" % text("Record"))
 	await tap(KEY_SPACE)
 	check(text("LeftScore") == "0" and text("RightScore") == "0" and ball.position == MIDDLE, "Space starts over")
 	await tap(KEY_SPACE)
 	await steps(3)
 	check(ball.position != MIDDLE, "and serves again")
+	main.set("_right", 10)
+	place(Vector2(100, 20), Vector2(-900, 0))
+	await steps(20)
+	check(text("Record") == "Wins 1, losses 1", "so are losses: %s" % text("Record"))
+	check(await restarted() == "Wins 1, losses 1", "a new game remembers them: %s" % text("Record"))
+	for damaged in ["{\"wins\": 3", "[1, 2]", "", "{\"wins\": \"many\"}"]:
+		var broken := FileAccess.open(RECORD, FileAccess.WRITE)
+		broken.store_string(damaged)
+		broken.close()
+		check(await restarted() == "Wins 0, losses 0", "a damaged record counts as none: %s" % damaged)
 	main.free()
+	DirAccess.remove_absolute(RECORD)
 	print("TEST DONE")
 	quit()
 
 
+# The record that a fresh start of the game shows.
+func restarted() -> String:
+	main.free()
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await steps(3)
+	ball = main.get_node("Ball")
+	return text("Record")
+
+
 func text(node: String) -> String:
-	return main.get_node(node).text
+	return main.get_node(node).text if main.has_node(node) else "no such label"
 
 
 func speed() -> float:

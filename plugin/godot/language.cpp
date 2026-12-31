@@ -161,7 +161,7 @@ static const Api &script_api() {
     static Api api = [] {
         Api made;
         const String folder = "res://addons/gojo/mojo/";
-        for (const char *file : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "godot/functions.mojo", "godot/signal.mojo", "std_api.txt" }) {
+        for (const char *file : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/variant.mojo", "godot/host.mojo", "godot/script.mojo", "godot/functions.mojo", "godot/generated/functions.mojo", "godot/signal.mojo", "std_api.txt" }) {
             read_api(made, FileAccess::get_file_as_string(folder + String(file)).utf8().get_data());
         }
         return made;

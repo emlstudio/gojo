@@ -16,8 +16,8 @@ struct Field {
 
     // How Godot shows and saves it.
     uint32_t usage() const;
-    godot::PropertyHint hint() const;
-    godot::String hint_string() const { return hint() == godot::PROPERTY_HINT_NONE ? godot::String() : godot::String(type.class_name); }
+    // The default for someone who may change it: a new one, if it is an array or dictionary.
+    godot::Variant own_default() const;
 };
 
 struct Method {

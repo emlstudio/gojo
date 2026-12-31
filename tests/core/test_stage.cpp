@@ -86,7 +86,7 @@ TEST_CASE("methods nothing outside could call are left out") {
     std::vector<Diagnostic> warnings;
     auto found = methods_of("    def __init__(out self):\n        self.node = Node2D()\n\n    @staticmethod\n    def make() -> Int:\n        return 1\n\n"
                             "    def _own(self):\n        pass\n\n    def any[T: Writable](self, a: T):\n        pass\n\n"
-                            "    def many(self, a: List[Int]):\n        pass\n\n    def gives(self) -> List[Int]:\n        return []\n\n"
+                            "    def many(self, a: Dict[Int, Int]):\n        pass\n\n    def gives(self) -> Set[Int]:\n        return {}\n\n"
                             "    def swap(self, mut a: Int):\n        pass\n\n    def risky(self) raises:\n        pass\n", warnings);
     CHECK(found.empty());
     CHECK(warnings.empty());
@@ -94,9 +94,9 @@ TEST_CASE("methods nothing outside could call are left out") {
 
 TEST_CASE("a handler that can't be called gets a warning") {
     std::vector<Diagnostic> warnings;
-    CHECK(methods_of("    def on_hit(mut self, all: List[Int]):\n        pass\n\n    def on_out(mut self) raises:\n        pass\n", warnings).empty());
+    CHECK(methods_of("    def on_hit(mut self, all: Dict[Int, Int]):\n        pass\n\n    def on_out(mut self) raises:\n        pass\n", warnings).empty());
     REQUIRE(warnings.size() == 2);
-    CHECK(warnings[0].message == "on_hit can't be called by a signal, because Gojo can't pass a List[Int]");
+    CHECK(warnings[0].message == "on_hit can't be called by a signal, because Gojo can't pass a Dict[Int, Int]");
     CHECK(warnings[0].line == 6);
     CHECK(warnings[0].warning);
     CHECK(warnings[1].message == "on_out can't be called by a signal, because it raises");
@@ -120,16 +120,16 @@ TEST_CASE("the entry file calls methods by number") {
             { "Area2D", "Node2D" });
     const std::string &entry = s.files["entry.mojo"];
     CHECK(entry.find("from godot.generated.classes import Area2D\n") != std::string::npos);
-    CHECK(entry.find("if method == 0 and count == 2:\n            give(ret, s.hit(object_at[Area2D](args, 0), bool_at(args, 1)))\n") != std::string::npos);
+    CHECK(entry.find("if method == 0 and count == 2:\n            give(ret, s.hit(arg[Area2D](args, 0), arg[Bool](args, 1)))\n") != std::string::npos);
 }
 
 TEST_CASE("a script's signals are described with their types") {
-    std::string code = "from godot import *\nstruct A(Script):\n    var node: Node2D\n    var hit: Signal[Area2D, Int]\n    var over: Signal[]\n    var odd: Signal[List[Int]]\n";
+    std::string code = "from godot import *\nstruct A(Script):\n    var node: Node2D\n    var hit: Signal[Area2D, Int]\n    var over: Signal[]\n    var odd: Signal[Set[Int]]\n";
     Stage s = make_stage({ { "a.mojo", code } }, { "Area2D", "Node2D" });
     CHECK(s.files["entry.mojo"].find(R"(\"name\": \"hit\", \"types\": [\"Area2D\", \"Int\"])") != std::string::npos);
     CHECK(s.files["entry.mojo"].find(R"(\"name\": \"over\", \"types\": [])") != std::string::npos);
     REQUIRE(s.errors.size() == 1);
-    CHECK(s.errors[0].message == "the signal odd can't be sent, because Gojo can't pass a List[Int]");
+    CHECK(s.errors[0].message == "the signal odd can't be sent, because Gojo can't pass a Set[Int]");
     CHECK(s.errors[0].path == "a.mojo");
     CHECK(s.errors[0].line == 6);
 }
@@ -177,4 +177,12 @@ TEST_CASE("two scripts with one name, and a file in the way of the handles") {
         CHECK(s.errors[0].message == "Gojo needs the name `nodes` in the project's main folder, for `from game.nodes import ...`; choose another one");
         CHECK(!s.usable);
     }
+}
+
+TEST_CASE("methods can take and give any of Godot's values") {
+    std::vector<Diagnostic> warnings;
+    auto found = methods_of("    def a(self, c: Color, v: Variant, d: Dictionary) -> List[List[Area2D]]:\n        pass\n\n    def b(self, x: List[Odd]):\n        pass\n", warnings);
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].types == std::vector<std::string>{ "Color", "Variant", "Dictionary" });
+    CHECK(found[0].returns == "List[List[Area2D]]");
 }

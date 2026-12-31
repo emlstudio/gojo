@@ -9,7 +9,7 @@
 static const Api &api() {
     static const Api made = [] {
         Api a;
-        for (const char *path : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "godot/functions.mojo", "godot/signal.mojo", "plugin/std_api.txt" }) {
+        for (const char *path : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/variant.mojo", "godot/host.mojo", "godot/script.mojo", "godot/functions.mojo", "godot/generated/functions.mojo", "godot/signal.mojo", "plugin/std_api.txt" }) {
             std::ostringstream text;
             text << std::ifstream(path).rdbuf();
             read_api(a, text.str());
@@ -126,6 +126,20 @@ TEST_CASE("the calls Gojo makes") {
 
 TEST_CASE("printing to Godot's Output panel") {
     CHECK(insert_of(in_script("Godot.|"), "print") == "print(");
+}
+
+TEST_CASE("Godot's functions, arrays and dictionaries") {
+    CHECK(insert_of(in_script("Godot.|"), "randf_range") == "randf_range(");
+    CHECK(insert_of(in_script("Godot.|"), "randi") == "randi()");
+    CHECK(in_script("Godot.randf_range(|").hint.find("randf_range(from_: Float64, to: Float64)") != std::string::npos);
+    CHECK(has(in_script("self.node.get_children()[0].|"), "get_parent"));
+    CHECK(has(in_script("self.node.get_children().|"), "append"));
+    CHECK(has(in_script("for kid in self.node.get_children():\n            kid.|"), "get_parent"));
+    CHECK(has(in_script("var d = Dictionary()\n        d.|"), "keys"));
+    CHECK(has(in_script("var d = Dictionary()\n        d[\"a\"].|"), "type_name"));
+    CHECK(has(in_script("var d = Dictionary()\n        d.get[String](\"a\").value().|"), "split"));
+    CHECK(has(in_script("var d = Dictionary()\n        d.keys()[0].|"), "is_null"));
+    CHECK(!has(in_script("var d = Dictionary()\n        d.|"), "_store"));
 }
 
 static std::string argument(const Completion &c) { return c.hint.substr(c.argument, c.argument_end - c.argument); }

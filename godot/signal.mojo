@@ -1,7 +1,6 @@
 from std.ffi import external_call
 
-from .convert import stored
-from .host import Text, ptr
+from .host import GodotValue, Text, ptr
 
 
 trait AnySignal:
@@ -9,7 +8,7 @@ trait AnySignal:
         ...
 
 
-struct Signal[*Ts: Copyable](AnySignal, Defaultable, ImplicitlyCopyable, Movable):
+struct Signal[*Ts: GodotValue](AnySignal, Defaultable, ImplicitlyCopyable, Movable):
     """A signal of a script's own, with the types it sends: `var scored: Signal[Int]`."""
 
     var _owner: UInt64
@@ -27,7 +26,7 @@ struct Signal[*Ts: Copyable](AnySignal, Defaultable, ImplicitlyCopyable, Movable
         """Calls everything that is connected to the signal."""
         var values = Array[Text, args.__len__() + 1](fill=Text())  # an array can't be empty
         comptime for i in range(args.__len__()):
-            values[i] = stored(args[i])
+            values[i] = args[i]._store()
         var name = Text(self._name)
         external_call["gojo_host_emit", NoneType](self._owner, ptr(name), ptr(values), Int32(args.__len__()))
         # Keeps the arguments alive until here.

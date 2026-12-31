@@ -4,8 +4,9 @@
 
 #include <stdint.h>
 
-// Type numbers match Godot's Variant types.
-enum { GOJO_NIL = 0, GOJO_BOOL = 1, GOJO_INT = 2, GOJO_FLOAT = 3, GOJO_STRING = 4, GOJO_VECTOR2 = 5, GOJO_OBJECT = 24 };
+// Type numbers match Godot's Variant types. Every other type goes in a box: `i` is the address of a
+// Variant, or 0 for null, which belongs to whoever receives the value.
+enum { GOJO_BOX = -1, GOJO_NIL = 0, GOJO_BOOL = 1, GOJO_INT = 2, GOJO_FLOAT = 3, GOJO_STRING = 4, GOJO_VECTOR2 = 5, GOJO_OBJECT = 24 };
 
 typedef struct {
     int32_t type;
@@ -60,6 +61,32 @@ GOJO_EXPORT void gojo_host_connect(uint64_t source, const GojoValue *signal, con
 GOJO_EXPORT void gojo_host_emit(uint64_t owner, const GojoValue *signal, const GojoValue *args, int32_t count);
 // call_script: calls a method of the script on `target`. The caller owns the result, as for call.
 GOJO_EXPORT void gojo_host_call_script(uint64_t target, const GojoValue *method, const GojoValue *args, int32_t count, GojoValue *ret);
+// Boxes. The arguments stay the caller's, except that box and box_list use up the boxes in what they
+// are given. Results belong to the caller; so does what unbox and list_read write, as for call.
+// Types are named as in Mojo, such as "List[Node]". box_plain and unbox_plain copy the bytes of
+// types such as Color. Items of a list are `size` bytes each, or GojoValues if that is 0.
+GOJO_EXPORT uint64_t gojo_host_box(const GojoValue *value);
+GOJO_EXPORT uint64_t gojo_host_box_copy(uint64_t box);
+GOJO_EXPORT void gojo_host_box_free(uint64_t box);
+GOJO_EXPORT void gojo_host_box_type(uint64_t box, GojoValue *name);
+GOJO_EXPORT uint8_t gojo_host_unbox(uint64_t box, const GojoValue *type, GojoValue *out);
+GOJO_EXPORT uint64_t gojo_host_box_plain(int32_t type, const void *bytes);
+GOJO_EXPORT void gojo_host_unbox_plain(uint64_t box, int32_t type, void *bytes);
+GOJO_EXPORT uint64_t gojo_host_box_list(const GojoValue *type, int64_t size, const void *items, int64_t count);
+GOJO_EXPORT int64_t gojo_host_list_size(uint64_t box);
+GOJO_EXPORT void gojo_host_list_read(uint64_t box, const GojoValue *type, int64_t size, void *items, int64_t count);
+GOJO_EXPORT uint64_t gojo_host_dictionary_new(void);
+GOJO_EXPORT uint64_t gojo_host_dictionary_get(uint64_t box, uint64_t key);
+GOJO_EXPORT void gojo_host_dictionary_set(uint64_t box, uint64_t key, uint64_t value);
+GOJO_EXPORT uint8_t gojo_host_dictionary_has(uint64_t box, uint64_t key);
+GOJO_EXPORT void gojo_host_dictionary_erase(uint64_t box, uint64_t key);
+GOJO_EXPORT uint64_t gojo_host_dictionary_keys(uint64_t box);
+// Calls a method or a global function by its number, with any types. The boxes in `args` are used up; the
+// result is a new one.
+GOJO_EXPORT uint64_t gojo_host_call_boxed(int32_t method, uint64_t object_id, const GojoValue *args, int32_t count);
+GOJO_EXPORT uint64_t gojo_host_call_function(int32_t function, const GojoValue *args, int32_t count);
+// A method of an object, or of the running script if the object is 0.
+GOJO_EXPORT uint64_t gojo_host_callable(uint64_t object_id, const GojoValue *method);
 GOJO_EXPORT void gojo_host_retain(uint64_t object_id);
 GOJO_EXPORT void gojo_host_release(uint64_t object_id);
 #ifdef __cplusplus

@@ -4,6 +4,7 @@
     godot/generated/api_hash.mojo   identifies the method table, so mismatched halves refuse to load
     plugin/generated/methods.inc    the plugin's method table; Mojo calls methods by row number
     plugin/generated/api_hash.h
+    godot/generated/functions.mojo and plugin/generated/functions.inc    the same for Godot's global functions
 """
 import hashlib
 import json
@@ -12,12 +13,22 @@ import re
 from collections import namedtuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-Output = namedtuple("Output", "mojo table hash skipped methods")
+Output = namedtuple("Output", "mojo table hash skipped methods functions function_table")
 
 # Passed as they are; the structs are in godot/values.mojo.
 PLAIN = {"Vector2": 2, "Vector2i": 2, "Rect2": 4, "Rect2i": 4, "Vector3": 3, "Vector3i": 3, "Transform2D": 6, "Vector4": 4, "Vector4i": 4,
          "Plane": 4, "Quaternion": 4, "AABB": 6, "Basis": 9, "Transform3D": 12, "Projection": 16, "Color": 4, "RID": 0}
 TEXT = {"String": "s", "StringName": "n", "NodePath": "h"}
+# Passed as GojoValues, which the plugin turns into whatever the method takes.
+BOXED = {"Variant": "Variant", "Dictionary": "Dictionary", "Callable": "Callable", "Array": "List[Variant]", "PackedByteArray": "List[UInt8]",
+         "PackedInt32Array": "List[Int]", "PackedInt64Array": "List[Int]", "PackedFloat32Array": "List[Float64]", "PackedFloat64Array": "List[Float64]",
+         "PackedStringArray": "List[String]", "PackedVector2Array": "List[Vector2]", "PackedVector3Array": "List[Vector3]",
+         "PackedVector4Array": "List[Vector4]", "PackedColorArray": "List[Color]"}
+# Godot's global functions that Mojo has itself, under the same name.
+MOJO_FUNCTIONS = set("""abs acos acosh asin asinh atan atan2 atanh ceil clamp cos cosh exp floor hash log max min pow print round sin sinh sqrt
+    tan tanh""".split())
+# Numbers of Godot's Variant types, for the arguments of global functions; -1 is a Variant.
+TYPES = {"bool": 1, "int": 2, "float": 3, "String": 4, "RID": 23, "PackedByteArray": 29, "PackedInt64Array": 31, "Variant": -1}
 KEYWORDS = set("""and as assert async await break class comptime continue def deinit del elif else except finally fn for from global if
     import in is lambda match mut not or out pass raise raises read ref return self struct trait try var where while with yield
     enum alias owned borrowed inout False True None Self""".split())
@@ -44,6 +55,7 @@ class Generator:
         # Classes for replacing a whole server, such as PhysicsServer3DExtension.
         self.classes = {n: c for n, c in self.classes.items() if c.get("inherits") not in self.singletons}
         self.enums = api.get("global_enums", [])
+        self.global_functions = api.get("utility_functions", [])
         self.rows = []
         self.skipped = 0
         self.out = []
@@ -56,7 +68,21 @@ class Generator:
             return TEXT[type]
         if type in self.classes and type not in self.singletons:
             return "r" if self.classes[type]["is_refcounted"] else "o"
+        if type in BOXED or (type.startswith("typedarray::") and self.kind(type[12:])):
+            return "b"
         return None
+
+    def mojo_type(self, type):
+        """A supported type as scripts write it."""
+        if type.startswith("typedarray::"):
+            return "List[{}]".format(self.mojo_type(type[12:]))
+        if type in BOXED:
+            return BOXED[type]
+        if type in TEXT:
+            return "String"
+        if type in self.classes:
+            return type_name(type)
+        return type if type in PLAIN else {"bool": "Bool", "float": "Float64"}.get(type, "Int")
 
     def default(self, value, type):
         """A default value as Mojo code, or None if the argument has to be given."""
@@ -75,6 +101,15 @@ class Generator:
             return value
         if type == "RID" and value == "RID()":
             return value
+        # These are made at compile time, when there is no plugin to make boxes.
+        if self.kind(type) == "b":
+            if type == "Variant":
+                return "Variant()" if value in ("null", "0") else None  # see boxed_method for 0
+            if type == "Dictionary":
+                return "Dictionary(box=0)" if value == "{}" else None
+            if type == "Callable":
+                return "Callable()" if value == "Callable()" else None
+            return self.mojo_type(type) + "()" if value.endswith(("[]", "[])", "Array()")) else None
         return None
 
     def method(self, class_name, m, indent="    "):
@@ -82,7 +117,8 @@ class Generator:
         ret = m.get("return_value", {}).get("type")
         kinds = [self.kind(a["type"]) for a in args]
         ret_kind = self.kind(ret) if ret else "v"
-        if m["is_vararg"] or None in kinds or ret_kind is None:
+        boxed = m["is_vararg"] or "b" in kinds or ret_kind == "b"
+        if None in kinds or ret_kind is None:
             self.skipped += 1
             return
         singleton = class_name in self.singletons
@@ -98,6 +134,10 @@ class Generator:
         for i in range(len(args) - 2, -1, -1):  # defaults only at the end
             if defaults[i + 1] is None:
                 defaults[i] = None
+        if boxed:
+            self.boxed_method(m, args, kinds, defaults, "" if ret is None else self.mojo_type(ret), "_call_boxed",
+                              "{}, {}".format(number, "0" if static else "self.instance_id()"), static, indent)
+            return
         for i, (a, kind) in enumerate(zip(args, kinds)):
             name, type = safe_name(a["name"]), a["type"]
             if kind in "or":
@@ -147,6 +187,47 @@ class Generator:
             indent, method_name(m["name"]), "[{}]".format(", ".join(generics)) if generics else "", ", ".join(head), " -> " + result if result else ""))
         self.out += [indent * 2 + line for line in body]
 
+    def boxed_method(self, m, args, kinds, defaults, result, function, target, static, indent="    "):
+        """A method or global function whose arguments and result all go through the plugin as GojoValues."""
+        generics, parameters, values = [], [] if static else ["self"], []
+        for i, (a, kind) in enumerate(zip(args, kinds)):
+            name, mojo_type = safe_name(a["name"]), self.mojo_type(a["type"])
+            if kind in "or":
+                mojo_type = "T{}".format(i)
+                generics.append("{}: {}Methods".format(mojo_type, type_name(a["type"])))
+            parameters.append("{}: {}{}".format(name, mojo_type, " = " + defaults[i] if defaults[i] is not None else ""))
+            zero = a["type"] == "Variant" and defaults[i] is not None and a["default_value"] == "0"
+            values.append("{}._store()".format("(Variant(0) if {0}.is_null() else {0})".format(name) if zero else name))
+        body, passed = [], "[{}]".format(", ".join(values)) if values else "List[Text]()"
+        if m["is_vararg"]:
+            parameters.append("*args: Variant")
+            body += ["var _args: List[Text] = " + passed, "for _i in range(len(args)):", "    _args.append(args[_i]._store())"]
+            passed = "_args^"
+        body.append("{} {}[{}]({}, {})".format("return" if result else "_ =", function, result or "Variant", target, passed))
+        self.out.append("")
+        if static:
+            self.out.append(indent + "@staticmethod")
+        self.out.append("{}def {}{}({}){}:".format(
+            indent, method_name(m["name"]), "[{}]".format(", ".join(generics)) if generics else "", ", ".join(parameters), " -> " + result if result else ""))
+        self.out += [indent * 2 + line for line in body]
+
+    def functions(self, functions):
+        """Godot's global functions, as a trait that `Godot` in godot/functions.mojo gets them from."""
+        self.out, rows = [], []
+        for f in functions:
+            args = [] if f["is_vararg"] else f.get("arguments", [])
+            ret = f.get("return_type")
+            types = [a["type"] for a in args] + ([ret] if ret else [])
+            if f["name"] in MOJO_FUNCTIONS or not all(t in TYPES for t in types):  # instance_from_id is every handle's from_id
+                continue
+            numbers = ", ".join(str(TYPES[a["type"]]) for a in args)
+            self.boxed_method(f, args, ["b"] * len(args), [None] * len(args), self.mojo_type(ret) if ret else "", "_call_function", str(len(rows)), True)
+            rows.append('{{ "{}", {}, {}, {}, {} }},'.format(
+                f["name"], f["hash"], "{ " + numbers + " }" if args else "{}", TYPES[ret] if ret else 0, "true" if f["is_vararg"] else "false"))
+        head = ["# Generated by tools/gen_api.py. Don't edit.", "from godot.host import Text, call_function as _call_function", "from godot.values import RID",
+                "from godot.variant import Variant", "", "", "trait GodotFunctions:"]
+        return "\n".join(head + (self.out or ["    pass"])) + "\n", "// Generated by tools/gen_api.py. Don't edit.\n" + "\n".join(rows) + "\n"
+
     def constants(self, enums):
         for e in enums:
             for v in e["values"]:
@@ -193,8 +274,9 @@ class Generator:
     def generate(self):
         self.out += ["# Generated by tools/gen_api.py. Don't edit.",
                      "from godot.host import Address, Handle, Text",
-                     "from godot.host import host_call as _host_call, host_new as _host_new, ptr as _ptr, release as _release, retain as _retain",
-                     "from godot.values import " + ", ".join(sorted(PLAIN))]
+                     "from godot.host import call_boxed as _call_boxed, host_call as _host_call, host_new as _host_new, ptr as _ptr, release as _release, retain as _retain",
+                     "from godot.values import " + ", ".join(sorted(PLAIN)),
+                     "from godot.variant import Callable, Dictionary, Variant"]
         for e in self.enums:
             if "." not in e["name"]:
                 self.out += ["", "", "struct {}:".format(e["name"])]
@@ -205,9 +287,10 @@ class Generator:
             else:
                 self.handle(name)
         mojo = "\n".join(self.out) + "\n"
+        functions, function_table = self.functions(self.global_functions)
         table = "// Generated by tools/gen_api.py. Don't edit.\n" + "\n".join(self.rows) + "\n"
-        number = int(hashlib.sha256(table.encode()).hexdigest()[:15], 16)
-        return Output(mojo, table, number, self.skipped, len(self.rows))
+        number = int(hashlib.sha256((table + function_table).encode()).hexdigest()[:15], 16)
+        return Output(mojo, table, number, self.skipped, len(self.rows), functions, function_table)
 
 
 def generate(api):
@@ -225,6 +308,8 @@ def main():
     out = generate(json.load(open(os.path.join(ROOT, "extension_api.json"))))
     write("godot/generated/__init__.mojo", "")
     write("godot/generated/classes.mojo", out.mojo)
+    write("godot/generated/functions.mojo", out.functions)
+    write("plugin/generated/functions.inc", out.function_table)
     write("godot/generated/api_hash.mojo", "# Generated by tools/gen_api.py. Don't edit.\ncomptime API_HASH: UInt64 = {}\n".format(out.hash))
     write("plugin/generated/methods.inc", out.table)
     write("plugin/generated/api_hash.h", "// Generated by tools/gen_api.py. Don't edit.\n#pragma once\n#define GOJO_API_HASH {}ull\n".format(out.hash))

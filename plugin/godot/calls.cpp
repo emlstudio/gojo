@@ -1,6 +1,7 @@
 // Calls from script libraries into Godot. Everything a script could get wrong about an
 // object's lifetime is checked here: scripts only ever hold instance IDs.
 #include "gojo_abi.h"
+#include "values.h"
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
@@ -13,14 +14,17 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
+#include <vector>
 
 using namespace godot;
 
 enum { GOJO_STATIC = 1, GOJO_SINGLETON = 2 };
 
 // Kinds of argument and result: p is passed as it is, s String, n StringName, h NodePath,
-// o object, r a new reference to a RefCounted object, v nothing.
+// o object, r a new reference to a RefCounted object, v nothing. b is any other type, and a method
+// with one is called through gojo_host_call_boxed.
 struct GojoMethod {
     const char *class_name, *name;
     int64_t hash;
@@ -31,6 +35,19 @@ struct GojoMethod {
 
 static constexpr GojoMethod METHODS[] = {
 #include "methods.inc"
+};
+
+// Godot's global functions. Types are numbers of Variant types, -1 for a Variant and 0 for no result.
+struct GojoFunction {
+    const char *name;
+    int64_t hash;
+    std::initializer_list<int> arguments;
+    int result;
+    bool any_number;
+};
+
+static const GojoFunction FUNCTIONS[] = {
+#include "functions.inc"
 };
 
 static const int MAX_ARGUMENTS = 24;
@@ -85,16 +102,17 @@ static_assert(sizeof(String) == 8 && sizeof(StringName) == 8 && sizeof(NodePath)
 
 static GDExtensionObjectPtr find(uint64_t id) { return id ? gdextension_interface::object_get_instance_from_id(id) : nullptr; }
 
-void gojo_host_call(int32_t number, uint64_t object_id, const void *const *arguments, void *ret) {
+// Finds what to call, and logs an error if it can't be.
+static bool prepare(int32_t number, uint64_t object_id, GDExtensionMethodBindPtr &bind, GDExtensionObjectPtr &object) {
     const GojoMethod &m = METHODS[number];
     static GDExtensionMethodBindPtr binds[std::size(METHODS)];
     if (!binds[number]) {
         StringName class_name(m.class_name), name(m.name);
         binds[number] = gdextension_interface::classdb_get_method_bind(class_name._native_ptr(), name._native_ptr(), m.hash);
-        ERR_FAIL_NULL_MSG(binds[number], vformat("This version of Godot has no %s.%s that fits Gojo's", m.class_name, m.name));
+        ERR_FAIL_NULL_V_MSG(binds[number], false, vformat("This version of Godot has no %s.%s that fits Gojo's", m.class_name, m.name));
     }
 
-    GDExtensionObjectPtr object = nullptr;
+    bind = binds[number];
     if (m.flags & GOJO_SINGLETON) {
         StringName name(m.class_name);
         object = gdextension_interface::global_get_singleton(name._native_ptr());
@@ -103,6 +121,16 @@ void gojo_host_call(int32_t number, uint64_t object_id, const void *const *argum
     }
     if (!object && !(m.flags & GOJO_STATIC)) {
         ERR_PRINT(vformat("%s.%s called on a freed object", m.class_name, m.name));
+        return false;
+    }
+    return true;
+}
+
+void gojo_host_call(int32_t number, uint64_t object_id, const void *const *arguments, void *ret) {
+    const GojoMethod &m = METHODS[number];
+    GDExtensionMethodBindPtr bind = nullptr;
+    GDExtensionObjectPtr object = nullptr;
+    if (!prepare(number, object_id, bind, object)) {
         return;
     }
 
@@ -127,7 +155,7 @@ void gojo_host_call(int32_t number, uint64_t object_id, const void *const *argum
         }
     }
 
-    auto call = [&](void *result) { gdextension_interface::object_method_bind_ptrcall(binds[number], object, passed, result); };
+    auto call = [&](void *result) { gdextension_interface::object_method_bind_ptrcall(bind, object, passed, result); };
     switch (m.result) {
         case 's': {
             String result;
@@ -156,6 +184,99 @@ void gojo_host_call(int32_t number, uint64_t object_id, const void *const *argum
         }
         default: call(ret);
     }
+}
+
+// Takes the arguments out of their boxes. False if one is an object that is gone.
+static bool open_all(const GojoValue *args, int32_t count, std::vector<Variant> &values) {
+    bool all = true;
+    for (int32_t i = 0; i < count; i++) {
+        values.push_back(gojo::to_variant(args[i]));
+        all = all && !(args[i].type == GOJO_OBJECT && args[i].i && !values.back().get_validated_object());
+    }
+    return all;
+}
+
+uint64_t gojo_host_call_boxed(int32_t number, uint64_t object_id, const GojoValue *args, int32_t count) {
+    const GojoMethod &m = METHODS[number];
+    std::vector<Variant> values;
+    bool alive = open_all(args, count, values);
+    GDExtensionMethodBindPtr bind = nullptr;
+    GDExtensionObjectPtr object = nullptr;
+    if (!prepare(number, object_id, bind, object)) {
+        return 0;
+    }
+    if (!alive) {
+        ERR_PRINT(vformat("%s.%s was given a freed object", m.class_name, m.name));
+        return 0;
+    }
+    std::vector<GDExtensionConstVariantPtr> passed;
+    for (const Variant &value : values) {
+        passed.push_back(value._native_ptr());
+    }
+    Variant result;
+    GDExtensionCallError error{};
+    gdextension_interface::object_method_bind_call(bind, object, passed.data(), count, result._native_ptr(), &error);
+    String problem;
+    switch (error.error) {
+        case GDEXTENSION_CALL_OK: return gojo::boxed(result);
+        case GDEXTENSION_CALL_ERROR_INVALID_METHOD: problem = "there is no such method"; break;
+        case GDEXTENSION_CALL_ERROR_INVALID_ARGUMENT:
+            problem = vformat("argument %d has to be a %s", error.argument + 1, Variant::get_type_name(Variant::Type(error.expected)));
+            break;
+        case GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS: problem = vformat("it takes %d arguments at most", error.expected); break;
+        case GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS: problem = vformat("it needs %d arguments", error.expected); break;
+        default: problem = "the call failed";
+    }
+    ERR_PRINT(vformat("%s.%s: %s", m.class_name, m.name, problem));
+    return 0;
+}
+
+// Room for any type a global function takes.
+struct Native {
+    alignas(8) char bytes[16] = {};
+    Variant::Type type = Variant::NIL;
+
+    ~Native() {
+        if (auto destroy = type == Variant::NIL ? nullptr : gdextension_interface::variant_get_ptr_destructor(GDExtensionVariantType(type))) {
+            destroy(bytes);
+        }
+    }
+};
+static_assert(sizeof(PackedByteArray) == 16 && sizeof(PackedInt64Array) == 16 && sizeof(RID) == 8);
+
+uint64_t gojo_host_call_function(int32_t number, const GojoValue *args, int32_t count) {
+    const GojoFunction &f = FUNCTIONS[number];
+    static GDExtensionPtrUtilityFunction functions[std::size(FUNCTIONS)];
+    std::vector<Variant> values;
+    open_all(args, count, values);  // is_instance_valid may be given an object that is gone
+    if (!functions[number]) {
+        StringName name(f.name);
+        functions[number] = gdextension_interface::variant_get_ptr_utility_function(name._native_ptr(), f.hash);
+        ERR_FAIL_NULL_V_MSG(functions[number], 0, vformat("This version of Godot has no %s that fits Gojo's", f.name));
+    }
+    std::vector<Native> natives(size_t(count) + 1);
+    std::vector<GDExtensionConstTypePtr> passed;
+    for (int32_t i = 0; i < count; i++) {
+        int type = f.any_number ? -1 : f.arguments.begin()[i];
+        if (type == -1) {
+            passed.push_back(values[i]._native_ptr());
+        } else {
+            gojo::copy_out(values[i], Variant::Type(type), natives[i].bytes);
+            natives[i].type = Variant::Type(type);
+            passed.push_back(natives[i].bytes);
+        }
+    }
+    if (f.result <= 0) {
+        Variant result;
+        functions[number](f.result ? result._native_ptr() : nullptr, passed.data(), count);
+        return gojo::boxed(result);
+    }
+    Native &result = natives.back();
+    Variant::Type type = Variant::Type(f.result);
+    gdextension_interface::variant_get_ptr_constructor(GDExtensionVariantType(type), 0)(result.bytes, nullptr);
+    result.type = type;
+    functions[number](result.bytes, passed.data(), count);
+    return gojo::boxed(gojo::copy_in(type, result.bytes));
 }
 
 const char *gojo_host_text_copy(const char *bytes, int32_t length) {

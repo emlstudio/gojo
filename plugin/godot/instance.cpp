@@ -35,8 +35,8 @@ static const GDExtensionPropertyInfo *get_property_list(GDExtensionScriptInstanc
     auto *list = new GDExtensionPropertyInfo[*count];
     for (uint32_t i = 0; i < *count; i++) {
         const Field &f = info->fields[i];
-        list[i] = { GDExtensionVariantType(f.type.type), f.name._native_ptr(), (new StringName(f.type.class_name))->_native_ptr(), uint32_t(f.hint()),
-            (new String(f.hint_string()))->_native_ptr(), f.usage() };
+        list[i] = { GDExtensionVariantType(f.type.type), f.name._native_ptr(), (new StringName(f.type.class_name))->_native_ptr(), uint32_t(f.type.hint()),
+            (new String(f.type.hint_string()))->_native_ptr(), f.usage() };
     }
     return list;
 }
@@ -277,8 +277,7 @@ bool GojoInstance::set(const StringName &name, const Variant &value) {
         return false;
     }
     CharString text;
-    GojoValue v = to_gojo(wanted, text);
-    v.type = field->type.type;  // also when it is null
+    GojoValue v = to_gojo(wanted, field->type, text);
     return ScriptHost::get()->current_library()->set(info->index, data, field->index, &v);
 }
 
@@ -342,10 +341,7 @@ static Variant invoke(const Library *library, int32_t script, void *object, cons
     std::vector<CharString> texts(args.size());
     std::vector<GojoValue> values(args.size());
     for (size_t i = 0; i < args.size(); i++) {
-        values[i] = to_gojo(args[i], texts[i]);
-        if (method.types[i].type == Variant::OBJECT) {
-            values[i].type = GOJO_OBJECT;  // also when it is null
-        }
+        values[i] = to_gojo(args[i], method.types[i], texts[i]);
     }
     GojoValue ret{};
     library->call(script, object, method.index, values.data(), int32_t(values.size()), &ret);
@@ -354,7 +350,7 @@ static Variant invoke(const Library *library, int32_t script, void *object, cons
 
 Variant GojoInstance::call_method(const Method &method, const std::vector<Variant> &args) {
     if (busy()) {
-        if (method.returns.type != Variant::NIL) {
+        if (!method.returns.nothing()) {
             ERR_PRINT(vformat("%s was called while res://%s was busy, so it can't give a result", method.name, info->path));
             return UtilityFunctions::type_convert(Variant(), method.returns.type);
         }

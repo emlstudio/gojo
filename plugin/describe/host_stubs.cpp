@@ -14,3 +14,22 @@ void gojo_host_release(uint64_t) {}
 void gojo_host_connect(uint64_t, const GojoValue *, const GojoValue *, uint8_t) {}
 void gojo_host_emit(uint64_t, const GojoValue *, const GojoValue *, int32_t) {}
 void gojo_host_call_script(uint64_t, const GojoValue *, const GojoValue *, int32_t, GojoValue *) {}
+uint64_t gojo_host_box(const GojoValue *) { return 0; }
+uint64_t gojo_host_box_copy(uint64_t) { return 0; }
+void gojo_host_box_free(uint64_t) {}
+void gojo_host_box_type(uint64_t, GojoValue *) {}
+uint8_t gojo_host_unbox(uint64_t, const GojoValue *, GojoValue *) { return 0; }
+uint64_t gojo_host_box_plain(int32_t, const void *) { return 0; }
+void gojo_host_unbox_plain(uint64_t, int32_t, void *) {}
+uint64_t gojo_host_box_list(const GojoValue *, int64_t, const void *, int64_t) { return 0; }
+int64_t gojo_host_list_size(uint64_t) { return 0; }
+void gojo_host_list_read(uint64_t, const GojoValue *, int64_t, void *, int64_t) {}
+uint64_t gojo_host_dictionary_new(void) { return 0; }
+uint64_t gojo_host_dictionary_get(uint64_t, uint64_t) { return 0; }
+void gojo_host_dictionary_set(uint64_t, uint64_t, uint64_t) {}
+uint8_t gojo_host_dictionary_has(uint64_t, uint64_t) { return 0; }
+void gojo_host_dictionary_erase(uint64_t, uint64_t) {}
+uint64_t gojo_host_dictionary_keys(uint64_t) { return 0; }
+uint64_t gojo_host_callable(uint64_t, const GojoValue *) { return 0; }
+uint64_t gojo_host_call_boxed(int32_t, uint64_t, const GojoValue *, int32_t) { return 0; }
+uint64_t gojo_host_call_function(int32_t, const GojoValue *, int32_t) { return 0; }

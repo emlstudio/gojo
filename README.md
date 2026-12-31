@@ -36,8 +36,9 @@ struct Player(Script):
 - Godot calls these methods, if a script has them: `ready`, `process(delta)`,
   `physics_process(delta)`, `unhandled_input(event)` and `draw`. Call Godot from a script's methods,
   not from `__init__`, which also runs outside the game to find the fields' defaults.
-- Fields of type `Bool`, `Int`, `Float64`, `String` and `Vector2` appear in the Inspector. So do
-  fields for nodes and resources, such as `Label`, `Texture2D` and `PackedScene`: drag one in.
+- Fields of type `Bool`, `Int`, `Float64`, `String`, `Dictionary` and Godot's own values, such as
+  `Vector2` and `Color`, appear in the Inspector. So do fields for nodes and resources, such as `Label`,
+  `Texture2D` and `PackedScene`: drag one in. So does a `List` of any of these.
 - `Godot.print(...)` writes to Godot's Output panel. Mojo's own `print` only reaches the terminal.
 - Scripts import each other from the package `game`: `from game.scripts.player import Player`.
 - File and folder names must be valid Mojo names: `sea_gull.mojo`, not `sea-gull.mojo`.
@@ -80,7 +81,33 @@ A script's methods never run inside each other. A call to a script that is still
 through a signal, waits until that method ends. A call that needs a result can't wait, so it logs an
 error and returns 0, an empty text or an empty handle.
 
-Signals and calls between scripts can pass `Bool`, `Int`, `Float64`, `String`, `Vector2` and objects.
+Signals and calls between scripts can pass every type listed above, `Variant` and `Callable`.
+
+## Arrays, dictionaries and `Variant`
+
+```mojo
+for kid in self.node.get_children():        # a List[Node]
+    kid.set_name("kid")
+
+var save = Dictionary()
+save["wins"] = 3
+var wins = save.get[Int]("wins").or_else(0)     # None if it is missing or not a number
+
+var tween = self.node.create_tween()
+_ = tween.tween_property(self.node, "position", Vector2(100, 0), 0.5)
+_ = tween.tween_callback(Callable("on_done"))   # a method of this script
+```
+
+- Godot's arrays, packed ones too, are Mojo `List`s, and always copies: changing the list doesn't
+  change Godot's array. An array of anything is a `List[Variant]`.
+- Copies of a `Dictionary` share what is in it, as in GDScript.
+- A `Variant` holds any value. Numbers, text, objects and lists turn into one by themselves, and
+  `value.get[Int]()` turns it back, or gives `None`.
+- A list inside a `Variant` is an ordinary array. Where Godot wants a packed one there, as in the
+  arrays of a mesh, convert it: `Godot.type_convert(corners, 36)`, with the number from
+  [`Variant.Type`](https://docs.godotengine.org/en/stable/classes/class_@globalscope.html#enum-globalscope-variant-type).
+- Godot's global functions are on `Godot`: `Godot.randf_range(1, 2)`, `Godot.push_error("...")`. For
+  those Mojo has itself, such as `max` and `sin`, use Mojo's.
 
 ## The Godot API
 
@@ -128,8 +155,10 @@ somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 - No breakpoints in Godot's script editor. Autocomplete covers Godot's classes, the script itself,
   the other scripts' nodes and the common types of Mojo's library, but not your own modules.
 - No `@tool` scripts, and no other callbacks than those listed above.
-- 1,386 of Godot's 14,863 methods are missing, because they use `Variant`, `Array`, `Dictionary`,
-  packed arrays, `Callable` or `Signal`, or take a variable number of arguments.
+- 4 of Godot's 14,863 methods are missing: `Tween.tween_await`, which takes a `Signal`, and three for
+  C++ plugins, which take addresses.
+- The Inspector shows a `Dictionary` field as empty until the scene sets it, also when `__init__`
+  puts something in it.
 - Call Godot from the main thread only. Nodes with scripts may be made on other threads; the script
   starts when the node enters the scene.
 - Unsafe Mojo code can still crash the game. It can't crash the editor, which never loads scripts.

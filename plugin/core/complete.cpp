@@ -553,7 +553,8 @@ public:
                     } else if (v.is_type) {
                         v.type += "[" + inside + "]";
                     } else {
-                        v.type = element(v.type);
+                        const Member *get = element(v.type).empty() ? member(v.type, "__getitem__") : nullptr;
+                        v.type = get ? filled(get->type, v.type) : element(v.type);
                     }
                 } else if (v.function) {
                     std::unordered_map<string, string> with;

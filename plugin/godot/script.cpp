@@ -75,7 +75,7 @@ void GojoScript::update(void *placeholder) const {
     Array properties = _get_script_property_list();
     Dictionary values;
     for (const Field &f : i->fields) {
-        values[f.name] = f.default_value;
+        values[f.name] = f.own_default();
     }
     gdextension_interface::placeholder_script_instance_update(placeholder, properties._native_ptr(), values._native_ptr());
 }
@@ -101,7 +101,7 @@ bool GojoScript::_has_method(const StringName &method) const {
 // Mojo's signals have no names for what they send, and Godot wants some.
 static Dictionary godot_info(const StringName &name, const std::vector<GojoType> &types, const GojoType &returns = {}) {
     auto property = [](const GojoType &type, const String &called) {
-        return PropertyInfo(type.type, called, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, type.class_name);
+        return PropertyInfo(type.type, called, PROPERTY_HINT_NONE, "", type.any ? PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_NIL_IS_VARIANT : PROPERTY_USAGE_DEFAULT, type.class_name);
     };
     MethodInfo info;
     info.name = name;
@@ -155,7 +155,7 @@ bool GojoScript::_has_property_default_value(const StringName &property) const {
 Variant GojoScript::_get_property_default_value(const StringName &property) const {
     const ScriptInfo *i = info();
     const Field *field = i ? i->find(property) : nullptr;
-    return field ? field->default_value : Variant();
+    return field ? field->own_default() : Variant();
 }
 
 TypedArray<Dictionary> GojoScript::_get_script_property_list() const {
@@ -166,8 +166,8 @@ TypedArray<Dictionary> GojoScript::_get_script_property_list() const {
             d["name"] = f.name;
             d["type"] = f.type.type;
             d["class_name"] = f.type.class_name;
-            d["hint"] = f.hint();
-            d["hint_string"] = f.hint_string();
+            d["hint"] = f.type.hint();
+            d["hint_string"] = f.type.hint_string();
             d["usage"] = f.usage();
             list.push_back(d);
         }

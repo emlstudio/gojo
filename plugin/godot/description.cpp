@@ -1,28 +1,22 @@
 #include "description.h"
 
-#include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/json.hpp>
-
-#include <cmath>
 
 using namespace godot;
 
 namespace gojo {
 
 uint32_t Field::usage() const {
-    // The Inspector can choose nodes and resources, but nothing else that is an object.
-    bool shown = !hidden && (type.type != Variant::OBJECT || hint() != PROPERTY_HINT_NONE);
-    return shown ? PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_SCRIPT_VARIABLE : PROPERTY_USAGE_SCRIPT_VARIABLE;
+    uint32_t usage = hidden || !type.shown() ? PROPERTY_USAGE_SCRIPT_VARIABLE : PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_SCRIPT_VARIABLE;
+    return type.any ? usage | PROPERTY_USAGE_NIL_IS_VARIANT : usage;
 }
 
-PropertyHint Field::hint() const {
-    ClassDBSingleton *classes = ClassDBSingleton::get_singleton();
-    return type.type != Variant::OBJECT                               ? PROPERTY_HINT_NONE
-            : classes->is_parent_class(type.class_name, "Node")     ? PROPERTY_HINT_NODE_TYPE
-            : classes->is_parent_class(type.class_name, "Resource") ? PROPERTY_HINT_RESOURCE_TYPE
-                                                                    : PROPERTY_HINT_NONE;
+Variant Field::own_default() const {
+    return type.type == Variant::ARRAY ? Variant(Array(default_value).duplicate(true))
+            : type.type == Variant::DICTIONARY ? Variant(Dictionary(default_value).duplicate(true))
+                                               : default_value;
 }
 
 const Field *ScriptInfo::find(const StringName &field) const {
@@ -52,15 +46,6 @@ const ScriptInfo *Description::find(const String &path) const {
     return nullptr;
 }
 
-// gojo_describe writes numbers that JSON can't hold as text.
-static double number(const Variant &value) {
-    if (value.get_type() != Variant::STRING) {
-        return value;
-    }
-    String text = value;
-    return text == "inf" ? INFINITY : text == "-inf" ? -INFINITY : NAN;
-}
-
 static std::vector<GojoType> types_in(const Dictionary &d) {
     Array names = d["types"];
     std::vector<GojoType> types;
@@ -88,15 +73,8 @@ bool Description::load(const String &file, String &error) {
         Array fields = d["fields"];
         for (int j = 0; j < fields.size(); j++) {
             Dictionary f = fields[j];
-            auto type = Variant::Type(int(f["type"]));
-            Variant value = f["default"];
-            if (type == Variant::VECTOR2) {
-                Array xy = value;
-                value = Vector2(number(xy[0]), number(xy[1]));
-            } else if (type == Variant::FLOAT) {
-                value = number(value);
-            }
-            script.fields.push_back({ int(f["index"]), StringName(String(f["name"])), { type, StringName(String(f.get("class", ""))) }, converted(value, type), bool(f["hidden"]) });
+            GojoType type = gojo_type(f["type"]);
+            script.fields.push_back({ int(f["index"]), StringName(String(f["name"])), type, from_json(f["default"], type), bool(f["hidden"]) });
         }
         Array methods = d["methods"];
         for (int j = 0; j < methods.size(); j++) {

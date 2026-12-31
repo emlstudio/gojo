@@ -354,6 +354,24 @@
      "return_value": {
       "type": "Node"
      }
+    },
+    {
+     "name": "get_children",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 873284517,
+     "return_value": {
+      "type": "typedarray::Node"
+     },
+     "arguments": [
+      {
+       "name": "include_internal",
+       "type": "bool",
+       "default_value": "false"
+      }
+     ]
     }
    ],
    "enums": [
@@ -508,6 +526,23 @@
      "return_value": {
       "type": "bool"
      }
+    },
+    {
+     "name": "call",
+     "is_const": false,
+     "is_vararg": true,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3400424181,
+     "return_value": {
+      "type": "Variant"
+     },
+     "arguments": [
+      {
+       "name": "method",
+       "type": "StringName"
+      }
+     ]
     }
    ],
    "enums": []
@@ -572,6 +607,378 @@
     }
    ],
    "enums": []
+  },
+  {
+   "name": "ShaderMaterial",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "Resource",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "set_shader_parameter",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 3776071444,
+     "arguments": [
+      {
+       "name": "param",
+       "type": "StringName"
+      },
+      {
+       "name": "value",
+       "type": "Variant"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tween",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "RefCounted",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "tween_await",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 2242837462,
+     "return_value": {
+      "type": "AwaitTweener",
+      "meta": "required"
+     },
+     "arguments": [
+      {
+       "name": "signal",
+       "type": "Signal"
+      }
+     ]
+    },
+    {
+     "name": "set_loops",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 2670836414,
+     "return_value": {
+      "type": "Tween",
+      "meta": "required"
+     },
+     "arguments": [
+      {
+       "name": "loops",
+       "type": "int",
+       "meta": "int32",
+       "default_value": "0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "RegExMatch",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "RefCounted",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "get_string",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 687115856,
+     "return_value": {
+      "type": "String"
+     },
+     "arguments": [
+      {
+       "name": "name",
+       "type": "Variant",
+       "default_value": "0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "WebRTCPeerConnection",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "RefCounted",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "initialize",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 2625064318,
+     "return_value": {
+      "type": "enum::Error"
+     },
+     "arguments": [
+      {
+       "name": "configuration",
+       "type": "Dictionary",
+       "default_value": "{}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Polygon2D",
+   "is_refcounted": false,
+   "is_instantiable": true,
+   "inherits": "Node2D",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "set_polygon",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1509147220,
+     "arguments": [
+      {
+       "name": "polygon",
+       "type": "PackedVector2Array"
+      }
+     ]
+    },
+    {
+     "name": "get_polygon",
+     "is_const": true,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 2961356807,
+     "return_value": {
+      "type": "PackedVector2Array"
+     }
+    }
+   ]
+  },
+  {
+   "name": "AStarGrid2D",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "RefCounted",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "get_id_path",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1918132273,
+     "hash_compatibility": [
+      1989391000
+     ],
+     "return_value": {
+      "type": "typedarray::Vector2i"
+     },
+     "arguments": [
+      {
+       "name": "from_id",
+       "type": "Vector2i"
+      },
+      {
+       "name": "to_id",
+       "type": "Vector2i"
+      },
+      {
+       "name": "allow_partial_path",
+       "type": "bool",
+       "default_value": "false"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ArrayMesh",
+   "is_refcounted": true,
+   "is_instantiable": true,
+   "inherits": "Resource",
+   "api_type": "core",
+   "methods": [
+    {
+     "name": "add_surface_from_arrays",
+     "is_const": false,
+     "is_vararg": false,
+     "is_static": false,
+     "is_virtual": false,
+     "hash": 1796411378,
+     "hash_compatibility": [
+      172284304
+     ],
+     "arguments": [
+      {
+       "name": "primitive",
+       "type": "enum::Mesh.PrimitiveType"
+      },
+      {
+       "name": "arrays",
+       "type": "Array"
+      },
+      {
+       "name": "blend_shapes",
+       "type": "typedarray::Array",
+       "default_value": "[]"
+      },
+      {
+       "name": "lods",
+       "type": "Dictionary",
+       "default_value": "{}"
+      },
+      {
+       "name": "flags",
+       "type": "bitfield::Mesh.ArrayFormat",
+       "default_value": "0"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "utility_functions": [
+  {
+   "name": "sin",
+   "return_type": "float",
+   "category": "math",
+   "is_vararg": false,
+   "hash": 2140049587,
+   "arguments": [
+    {
+     "name": "angle_rad",
+     "type": "float"
+    }
+   ]
+  },
+  {
+   "name": "lerp",
+   "return_type": "Variant",
+   "category": "math",
+   "is_vararg": false,
+   "hash": 3389874542,
+   "arguments": [
+    {
+     "name": "from",
+     "type": "Variant"
+    },
+    {
+     "name": "to",
+     "type": "Variant"
+    },
+    {
+     "name": "weight",
+     "type": "Variant"
+    }
+   ]
+  },
+  {
+   "name": "max",
+   "return_type": "Variant",
+   "category": "math",
+   "is_vararg": true,
+   "hash": 3896050336,
+   "arguments": [
+    {
+     "name": "arg1",
+     "type": "Variant"
+    },
+    {
+     "name": "arg2",
+     "type": "Variant"
+    }
+   ]
+  },
+  {
+   "name": "randomize",
+   "category": "random",
+   "is_vararg": false,
+   "hash": 1691721052
+  },
+  {
+   "name": "randf_range",
+   "return_type": "float",
+   "category": "random",
+   "is_vararg": false,
+   "hash": 92296394,
+   "arguments": [
+    {
+     "name": "from",
+     "type": "float"
+    },
+    {
+     "name": "to",
+     "type": "float"
+    }
+   ]
+  },
+  {
+   "name": "str",
+   "return_type": "String",
+   "category": "general",
+   "is_vararg": true,
+   "hash": 32569176,
+   "arguments": [
+    {
+     "name": "arg1",
+     "type": "Variant"
+    }
+   ]
+  },
+  {
+   "name": "push_error",
+   "category": "general",
+   "is_vararg": true,
+   "hash": 2648703342,
+   "arguments": [
+    {
+     "name": "arg1",
+     "type": "Variant"
+    }
+   ]
+  },
+  {
+   "name": "var_to_bytes",
+   "return_type": "PackedByteArray",
+   "category": "general",
+   "is_vararg": false,
+   "hash": 2947269930,
+   "arguments": [
+    {
+     "name": "variable",
+     "type": "Variant"
+    }
+   ]
+  },
+  {
+   "name": "instance_from_id",
+   "return_type": "Object",
+   "category": "general",
+   "is_vararg": false,
+   "hash": 1156694636,
+   "arguments": [
+    {
+     "name": "instance_id",
+     "type": "int"
+    }
+   ]
   }
  ]
 }

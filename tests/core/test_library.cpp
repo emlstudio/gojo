@@ -23,6 +23,13 @@ static double get_float(const Library &l, void *instance, int field) {
     return v.f;
 }
 
+static uint8_t process(const Library &l, void *instance, double delta) {
+    GojoValue v{};
+    v.type = GOJO_FLOAT;
+    v.f = delta;
+    return l.call(0, instance, 0, &v, 1, nullptr);
+}
+
 static GojoValue text(const char *s) {
     GojoValue v{};
     v.type = GOJO_STRING;
@@ -37,7 +44,8 @@ TEST_CASE("describe lists supported fields with their defaults") {
           R"({"api": ")" + std::to_string(GOJO_API_HASH) + R"(", "scripts": [{"path": "scripts/player.mojo", "name": "Player", "base": "Node2D", "fields": [)"
           R"({"index": 1, "name": "speed", "type": 3, "default": 5.0, "hidden": false}, )"
           R"({"index": 2, "name": "title", "type": 4, "default": "gull", "hidden": false}, )"
-          R"({"index": 3, "name": "_time", "type": 3, "default": 0.0, "hidden": true}]}]})");
+          R"({"index": 3, "name": "_time", "type": 3, "default": 0.0, "hidden": true}], )"
+          R"("methods": [{"name": "process", "types": ["Float64"], "returns": "", "line": 16}], "signals": []}]})");
 }
 
 TEST_CASE("set fields are used by process") {
@@ -47,7 +55,7 @@ TEST_CASE("set fields are used by process") {
     speed.type = GOJO_FLOAT;
     speed.f = 2.0;
     CHECK(l.set(0, p, SPEED, &speed) == 1);
-    l.process(0, p, 0.5);
+    CHECK(process(l, p, 0.5) == 1);
     CHECK(get_float(l, p, TIME) == 1.0);
     l.destroy(0, p);
 }
@@ -81,6 +89,16 @@ TEST_CASE("the node field and unknown fields are not values") {
     l.destroy(0, p);
 }
 
+TEST_CASE("a call that fits no method does nothing") {
+    Library l = open_ok(V1);
+    void *p = l.create(0, 42);
+    GojoValue v{};
+    CHECK(l.call(0, p, 0, &v, 0, nullptr) == 0);
+    CHECK(l.call(0, p, 7, &v, 1, nullptr) == 0);
+    CHECK(get_float(l, p, TIME) == 0.0);
+    l.destroy(0, p);
+}
+
 TEST_CASE("libraries can be swapped 200 times") {
     Library current = open_ok(V1);
     for (int i = 0; i < 200; i++) {
@@ -88,7 +106,7 @@ TEST_CASE("libraries can be swapped 200 times") {
         Library next = open_ok(second ? V2 : V1);
         current = std::move(next);
         void *p = current.create(0, 42);
-        current.process(0, p, 1.0);
+        process(current, p, 1.0);
         CHECK(get_float(current, p, TIME) == (second ? 500.0 : 5.0));
         current.destroy(0, p);
     }

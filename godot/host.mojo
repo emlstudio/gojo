@@ -53,6 +53,13 @@ def host_new(class_name: String) -> UInt64:
     return id
 
 
+def host_connect(source: UInt64, signal: String, method: String, connect: Bool):
+    var signal_name = Text(signal)
+    var method_name = Text(method)
+    external_call["gojo_host_connect", NoneType](source, ptr(signal_name), ptr(method_name), UInt8(1) if connect else UInt8(0))
+    _ = signal.byte_length() + method.byte_length()  # keeps both alive until here
+
+
 def retain(id: UInt64):
     if id != 0:
         external_call["gojo_host_retain", NoneType](id)
@@ -97,3 +104,11 @@ trait Handle(Defaultable, Deinitable, ImplicitlyCopyable, Movable):
         if fits:
             return T.from_id(self.instance_id())
         return None
+
+    def connect(self, signal: String, method: String):
+        """Has a signal of this object call a method of the running script, by its name."""
+        host_connect(self.instance_id(), signal, method, True)
+
+    def disconnect(self, signal: String, method: String):
+        """Undoes `connect`."""
+        host_connect(self.instance_id(), signal, method, False)

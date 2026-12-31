@@ -10,4 +10,5 @@ build/
 __pycache__/
 .godot/
 example/addons/gojo/
+pong/addons/gojo/
 compile_commands.json

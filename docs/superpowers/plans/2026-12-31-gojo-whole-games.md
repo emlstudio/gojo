@@ -23,12 +23,12 @@
 One review at the end of each part, not per task. **Stop after each part** for Eric to try it, and go on when they say so.
 
 - [ ] **Part 1: Pong**
-  - [ ] Task 1: Throwaway test (gate)
-  - [ ] Task 2: Call any script method, all callbacks, `Godot.print`
-  - [ ] Task 3: Signals
-  - [ ] Task 4: Object fields in the Inspector
-  - [ ] Task 5: Scripts using each other
-  - [ ] Task 6: The Pong game
+  - [x] Task 1: Throwaway test (gate)
+  - [x] Task 2: Call any script method, all callbacks, `Godot.print`
+  - [x] Task 3: Signals
+  - [x] Task 4: Object fields in the Inspector
+  - [x] Task 5: Scripts using each other
+  - [x] Task 6: The Pong game
   - [ ] Review, fix, Eric tries it
 - [ ] **Part 2: Arrays, dictionaries and `Variant`**
   - [ ] Task 7: Any Godot value in Mojo (build-time gate)
@@ -89,7 +89,7 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
 
 **Produces:** answers to the five questions below, written into this task. Later tasks use the spelling marked *first choice*, or the fallback if it failed.
 
-- [ ] **Step 1: Write one Mojo package with two scripts, `ball` and `main`, an entry file, and a C program that loads it,** and try:
+- [x] **Step 1: Write one Mojo package with two scripts, `ball` and `main`, an entry file, and a C program that loads it,** and try:
 
   1. The entry file calls `on_hit(self, area: Area2D, power: Float64)` by method number, with arguments read from an array of `GojoValue`.
   2. *First choice* `Signal[Int]`, `Signal[String, Vector2]` and `Signal[]` as one variadic struct whose fields `reflect` can recognise and fill in. *Fallback:* `Signal0`, `Signal1[T]`, `Signal2[A, B]`.
@@ -97,8 +97,18 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
   4. `ball` has a `MainNode` field and `main` has a `BallNode` field, in the same build.
   5. A field of any handle type is recognised as one while compiling, and set from an ID so that the old reference is released and the new one kept.
 
-- [ ] **Step 2: Compile with `mojo precompile`, then build and run it.** Expected: every call arrives with the right values. `self.ball.serv(1)` and `self.ball.serve("x")` are compile errors in the script's own file, with a line number.
-- [ ] **Step 3: Write the answers here.** If 1, 3 or 5 fails with no fallback, stop and revise the design with Eric.
+- [x] **Step 2: Compile with `mojo precompile`, then build and run it.** Expected: every call arrives with the right values. `self.ball.serv(1)` and `self.ball.serve("x")` are compile errors in the script's own file, with a line number.
+- [x] **Step 3: Write the answers here.** If 1, 3 or 5 fails with no fallback, stop and revise the design with Eric.
+
+**Answers (2026-12-31).** Everything worked with the first choice:
+
+1. Works for `Area2D`, `Float64`, `String` and `Int`, and for a result.
+2. `Signal[*Ts: Copyable]` with `emit(self, *args: *Self.Ts)` works for none, one and two types. `reflect[F].base_name()` is `"Signal"`, but the types themselves can't be read back by reflection, so the build has to take them from the script's text.
+3. `BallNode` works. The mistakes give `game/main.mojo:14:18: error: 'BallNode' value has no attribute 'serv'` and `game/main.mojo:14:25: error: invalid call to 'serve'`.
+4. Works: `game/nodes.mojo` mentions only Godot types, so nothing imports in a circle.
+5. `comptime if conforms_to(T, Handle):` makes `T` usable as a handle inside, with no cast. Assigning through a function that takes `[H: Handle](mut field: H, id: UInt64)` released the old reference and kept the new one.
+
+Seen on the way: a method called while another method of the same script was still running read an old value of a field (0 instead of 1). The busy rule is therefore needed for right results, not only for tidiness.
 
 ### Task 2: Call any script method, all callbacks, `Godot.print`
 
@@ -111,19 +121,19 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
 - Produces, C++: `Variant GojoInstance::call_method(const Method &, const std::vector<Variant> &args)`. `values.h`: `GojoValue to_gojo(const Variant &, CharString &text)` and `Variant to_variant(const GojoValue &)`.
 - Produces, Mojo: `Script` gains `physics_process(mut self, delta: Float64)`, `unhandled_input(mut self, event: InputEvent)` and `draw(mut self)`. `Godot.print[*Ts: Writable](*values: *Ts, sep: String = " ")`.
 
-- [ ] **Step 1: Write the failing core tests in `test_stage.cpp`:**
+- [x] **Step 1: Write the failing core tests in `test_stage.cpp`:**
   - `script_methods` finds `def on_hit(mut self, area: Area2D, power: Float64)` as `{"on_hit", {"Area2D", "Float64"}, "", 7}`, and one whose arguments go over three lines.
   - It leaves out `__init__`, static methods, names starting with `_`, and methods with type parameters.
   - A method taking `List[Int]` is left out with no warning, unless its name starts with `on_`. Then the warning is `on_hit can't be called by a signal, because Gojo can't pass a List[Int]`, at its line.
-- [ ] **Step 2: Write the failing test `callbacks.gd`** with a script that counts its calls:
+- [x] **Step 2: Write the failing test `callbacks.gd`** with a script that counts its calls:
   - `physics_process` gets 1/60. `unhandled_input` gets an `InputEventKey` pushed with `Input.parse_input_event`, and `event.cast[InputEventKey]()` works. `draw` runs once, and again after `queue_redraw`.
   - A script that defines only `ready` has `is_processing() == false`.
   - After a reload that adds `process` and `draw`, both run. After one that removes `process`, `is_processing()` is false.
   - `Godot.print("a", 1, 2.5)` reaches a `Logger` added with `OS.add_logger` as `a 1 2.5`, and Mojo's `print` doesn't.
-- [ ] **Step 3: Run them.** `pixi run test`. Expected: FAIL, because `script_methods` and the callbacks don't exist.
-- [ ] **Step 4: Implement.** `entry.mojo` gets one `call` with a branch for each script and method, and each script's methods go in its description. `GojoInstance::has_method` answers from the description, using `_ready`→`ready`, `_process`→`process`, `_physics_process`→`physics_process`, `_unhandled_input`→`unhandled_input`, `_draw`→`draw`, and always true for `_ready`, which nodes made on other threads need. After a swap, call `set_process`, `set_physics_process` and `set_process_unhandled_input` to match, and `queue_redraw` if there is a `draw`.
-- [ ] **Step 5: Add the three callbacks to autocomplete after `def`,** with a case for each in `test_complete.cpp`, and `Godot.|` suggesting `print(`.
-- [ ] **Step 6: Run everything.** `pixi run test`. Expected: exit 0, including all earlier tests.
+- [x] **Step 3: Run them.** `pixi run test`. Expected: FAIL, because `script_methods` and the callbacks don't exist.
+- [x] **Step 4: Implement.** `entry.mojo` gets one `call` with a branch for each script and method, and each script's methods go in its description. `GojoInstance::has_method` answers from the description, using `_ready`→`ready`, `_process`→`process`, `_physics_process`→`physics_process`, `_unhandled_input`→`unhandled_input`, `_draw`→`draw`, and always true for `_ready`, which nodes made on other threads need. After a swap, call `set_process`, `set_physics_process` and `set_process_unhandled_input` to match, and `queue_redraw` if there is a `draw`.
+- [x] **Step 5: Add the three callbacks to autocomplete after `def`,** with a case for each in `test_complete.cpp`, and `Godot.|` suggesting `print(`.
+- [x] **Step 6: Run everything.** `pixi run test`. Expected: exit 0, including all earlier tests.
 
 ### Task 3: Signals
 
@@ -134,7 +144,7 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
 - Produces, C interface: `void gojo_host_connect(uint64_t source, const GojoValue *signal, const GojoValue *method, uint8_t connect)` and `void gojo_host_emit(uint64_t owner, const GojoValue *signal, const GojoValue *args, int32_t count)`.
 - Produces, C++: `ScriptInfo::signals`. `static GojoInstance *GojoInstance::running()`. `struct WaitingCall { StringName method; std::vector<Variant> args; }` in `GojoInstance`.
 
-- [ ] **Step 1: Write the failing test `signals.gd`:**
+- [x] **Step 1: Write the failing test `signals.gd`:**
   - `self.node.connect("visibility_changed", "on_seen")` in `ready` calls `on_seen` later. A signal from another node reaches the script that connected it.
   - A Mojo signal is seen by Godot: `has_signal("scored")` is true, a GDScript lambda receives `[1]`, and `get_signal_list()` gives its argument types.
   - Each argument type arrives unchanged: `Bool`, `Int`, `Float64`, `"é"`, `Vector2`, a node, and a `RefCounted` that nothing else holds.
@@ -143,11 +153,11 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
   - A node freed with `free()` while calls to it wait: they are dropped, and the game goes on.
   - Errors, one each: connecting to a missing method (`res://scripts/listener.mojo has no method on_nothing, so visibility_changed can't be connected to it`), a wrong argument type, and an unknown signal.
   - After 20 reloads each signal still arrives once. After a reload that renames `on_seen`, the next signal logs one error naming the script, method and signal.
-- [ ] **Step 2: Run it.** `pixi run test`. Expected: FAIL, because `connect` and `Signal` don't exist.
-- [ ] **Step 3: Implement.** Connect with `Callable(owner, method)`, so nothing points into the library. `create` fills in each `Signal` field with its owner and name, as it does for `node`. `call_method` queues if the instance is already running, and the outermost call empties the queue before it returns, checking after each call whether the instance was deleted. `stop` clears the queue.
-- [ ] **Step 4: Make the editor's Signals tab work.** `_get_script_signal_list`, `_get_script_method_list`, `_has_method` and `_get_method_info` answer from the description. `_can_make_function` returns true. `_make_function` returns `\n\tdef on_x(mut self, area: Area2D):\n\t\tpass\n`, using Godot types as Mojo spells them, and the file's own indentation. `_find_function` returns the line of the `def`. Test all of them headless in `editor_driver`.
-- [ ] **Step 5: Autocomplete:** `self.scored.` suggests `emit(`, and its argument hint shows the signal's types. Test in `test_complete.cpp`.
-- [ ] **Step 6: Run everything.** `pixi run test`. Expected: exit 0. Run `signals.gd` 10 times: 10 passes.
+- [x] **Step 2: Run it.** `pixi run test`. Expected: FAIL, because `connect` and `Signal` don't exist.
+- [x] **Step 3: Implement.** Connect with `Callable(owner, method)`, so nothing points into the library. `create` fills in each `Signal` field with its owner and name, as it does for `node`. `call_method` queues if the instance is already running, and the outermost call empties the queue before it returns, checking after each call whether the instance was deleted. `stop` clears the queue.
+- [x] **Step 4: Make the editor's Signals tab work.** `_get_script_signal_list`, `_get_script_method_list`, `_has_method` and `_get_method_info` answer from the description. `_can_make_function` returns true. `_make_function` returns `\n\tdef on_x(mut self, area: Area2D):\n\t\tpass\n`, using Godot types as Mojo spells them, and the file's own indentation. `_find_function` returns the line of the `def`. Test all of them headless in `editor_driver`.
+- [x] **Step 5: Autocomplete:** `self.scored.` suggests `emit(`, and its argument hint shows the signal's types. Test in `test_complete.cpp`.
+- [x] **Step 6: Run everything.** `pixi run test`. Expected: exit 0. Run `signals.gd` 10 times: 10 passes.
 
 ### Task 4: Object fields in the Inspector
 
@@ -156,15 +166,15 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
 **Interfaces:**
 - Produces: a field of any handle type has type `GOJO_OBJECT` and a `class_name` in the description. `Field` gains `StringName class_name` and `PropertyHint hint() const`: `PROPERTY_HINT_NODE_TYPE` for nodes, `PROPERTY_HINT_RESOURCE_TYPE` for resources, both with the class as hint string. The `node` field stays special and hidden.
 
-- [ ] **Step 1: Write the failing test `objects.gd`:**
+- [x] **Step 1: Write the failing test `objects.gd`:**
   - A scene file that gives `holder.mojo` a `Label` (as Godot saves an exported node), a `Texture2D` and a `PackedScene`: all three are valid in `ready`, and `instantiate()` works.
   - Setting a `Node2D` on the `Label` field changes nothing and logs one error.
   - An empty field has `is_valid() == False`. So does one whose node was freed.
   - Over 50 reloads, a texture that only the field holds stays alive, and its `get_reference_count()` doesn't grow. Setting the field to null then frees it.
-- [ ] **Step 2: Extend `editor_driver`:** the Inspector's property list shows the right hint for each. Assigning a node, saving and reopening the scene keeps it, and the `.tscn` holds a `NodePath`.
-- [ ] **Step 3: Run them.** Expected: FAIL, because such fields aren't in the description.
-- [ ] **Step 4: Implement,** with the answer to question 5 of Task 1. While a script isn't running, kept values hold resources as `Variant`, and nodes through `get_validated_object`.
-- [ ] **Step 5: Run everything.** `pixi run test`. Expected: exit 0.
+- [x] **Step 2: Extend `editor_driver`:** the Inspector's property list shows the right hint for each. Assigning a node, saving and reopening the scene keeps it, and the `.tscn` holds a `NodePath`.
+- [x] **Step 3: Run them.** Expected: FAIL, because such fields aren't in the description.
+- [x] **Step 4: Implement,** with the answer to question 5 of Task 1. While a script isn't running, kept values hold resources as `Variant`, and nodes through `get_validated_object`.
+- [x] **Step 5: Run everything.** `pixi run test`. Expected: exit 0.
 
 ### Task 5: Scripts using each other
 
@@ -174,17 +184,17 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
 - Produces: `game/nodes.mojo`, with a struct `<Script>Node(<Base>Methods)` for each script, holding its public methods from `script_methods`. Scripts use it with `from game.nodes import BallNode`.
 - Produces, C interface: `uint8_t gojo_host_call_script(uint64_t target, const GojoValue *method, const GojoValue *args, int32_t count, GojoValue *ret)`.
 
-- [ ] **Step 1: Write the failing core tests.** `make_stage` with `ball.mojo` and `main.mojo` gives a `game/nodes.mojo` holding `struct BallNode(Area2DMethods)` and `def serve(self, side: Int)`. A script method with the name of one of its node's own methods is left out, with a warning at its line. A project file `nodes.mojo` in the root folder is an error naming it, because Gojo needs that name.
-- [ ] **Step 2: Write the failing test `together.gd`:**
+- [x] **Step 1: Write the failing core tests.** `make_stage` with `ball.mojo` and `main.mojo` gives a `game/nodes.mojo` holding `struct BallNode(Area2DMethods)` and `def serve(self, side: Int)`. A script method with the name of one of its node's own methods is left out, with a warning at its line. A project file `nodes.mojo` in the root folder is an error naming it, because Gojo needs that name.
+- [x] **Step 2: Write the failing test `together.gd`:**
   - `self.ball.serve(1)` changes the ball. `self.ball.set_position(...)` works on the same field. A method that returns an `Int` gives it back.
   - The two scripts refer to each other in one build.
   - Calling a busy script waits. Calling a method with a result on a busy script logs one error and gives 0.
   - A freed ball, an empty field, and a node without the script log one error each and do nothing.
   - Build errors with the right file and line: `self.ball.serv(1)` and `self.ball.serve("x")`.
-- [ ] **Step 3: Run them.** Expected: FAIL, because `game.nodes` doesn't exist.
-- [ ] **Step 4: Implement.** `trim_api` also gets the names in `game/nodes.mojo`.
-- [ ] **Step 5: Autocomplete** reads `game/nodes.mojo` after each build, so `self.ball.` suggests `serve(` and `from game.nodes import ` lists the handles. Test both.
-- [ ] **Step 6: Run everything, and measure.** `pixi run test`. Expected: exit 0, and `slice.py`'s median is under 2 s.
+- [x] **Step 3: Run them.** Expected: FAIL, because `game.nodes` doesn't exist.
+- [x] **Step 4: Implement.** `trim_api` also gets the names in `game/nodes.mojo`.
+- [x] **Step 5: Autocomplete** reads `game/nodes.mojo` after each build, so `self.ball.` suggests `serve(` and `from game.nodes import ` lists the handles. Test both.
+- [x] **Step 6: Run everything, and measure.** `pixi run test`. Expected: exit 0, and `slice.py`'s median is under 2 s.
 
 ### Task 6: The Pong game
 
@@ -194,7 +204,7 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
 
 **Layout:** `main.tscn` has two `Area2D` paddles, two score `Label`s, a message `Label`, and `Main` with process mode Always, so that Esc still works when paused. Keys use `Input.is_physical_key_pressed` with `Key.KEY_W` and so on.
 
-- [ ] **Step 1: Write the failing test `tests/pong.gd`,** run on a copy of `pong/`:
+- [x] **Step 1: Write the failing test `tests/pong.gd`,** run on a copy of `pong/`:
   - Space serves. Without a serve the ball stays in the middle.
   - The ball bounces off the top and bottom. Hitting a paddle turns it round and makes it 1.05 times faster, and 60 hits leave it at 900.
   - A ball at top speed never passes through a paddle: 200 hits at different heights.
@@ -202,10 +212,10 @@ Nothing from this task is kept except its answers. Work in a temporary folder ou
   - W moves the player's paddle up, and it stops at the edge. The computer's paddle never moves faster than 320 px/s.
   - Esc stops everything, and Esc again goes on. At 11 points the message shows the winner, and Space starts over at 0 : 0.
   - After saving a change to `ball.mojo` during play, the score is kept and the next hit still counts once.
-- [ ] **Step 2: Run it.** Expected: FAIL, because `pong/` doesn't exist.
-- [ ] **Step 3: Write the game,** with the scripts' jobs as in the design's table. `main` creates the ball from a `PackedScene` field and connects its `scored` signal.
-- [ ] **Step 4: Run everything.** `pixi run test`. Expected: exit 0. `find pong -name '*.gd' -not -path '*/addons/*'` finds nothing.
-- [ ] **Step 5: Update the README** with callbacks, signals, `from game.nodes import`, object fields, `Godot.print` and the busy rule, and take what now works out of Limits.
+- [x] **Step 2: Run it.** Expected: FAIL, because `pong/` doesn't exist.
+- [x] **Step 3: Write the game,** with the scripts' jobs as in the design's table. `main` creates the ball from a `PackedScene` field and connects its `scored` signal.
+- [x] **Step 4: Run everything.** `pixi run test`. Expected: exit 0. `find pong -name '*.gd' -not -path '*/addons/*'` finds nothing.
+- [x] **Step 5: Update the README** with callbacks, signals, `from game.nodes import`, object fields, `Godot.print` and the busy rule, and take what now works out of Limits.
 
 ### Part 1 review
 

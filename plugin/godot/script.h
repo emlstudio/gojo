@@ -43,19 +43,19 @@ public:
     godot::String _get_class_icon_path() const override { return {}; }
     bool _has_method(const godot::StringName &method) const override;
     bool _has_static_method(const godot::StringName &method) const override { return false; }
-    godot::Dictionary _get_method_info(const godot::StringName &method) const override { return {}; }
+    godot::Dictionary _get_method_info(const godot::StringName &method) const override;
     bool _is_tool() const override { return false; }
     bool _is_valid() const override { return true; }
     bool _is_abstract() const override { return false; }
     godot::ScriptLanguage *_get_language() const override;
-    bool _has_script_signal(const godot::StringName &signal) const override { return false; }
-    godot::TypedArray<godot::Dictionary> _get_script_signal_list() const override { return {}; }
+    bool _has_script_signal(const godot::StringName &signal) const override;
+    godot::TypedArray<godot::Dictionary> _get_script_signal_list() const override;
     bool _has_property_default_value(const godot::StringName &property) const override;
     godot::Variant _get_property_default_value(const godot::StringName &property) const override;
     void _update_exports() override;
-    godot::TypedArray<godot::Dictionary> _get_script_method_list() const override { return {}; }
+    godot::TypedArray<godot::Dictionary> _get_script_method_list() const override;
     godot::TypedArray<godot::Dictionary> _get_script_property_list() const override;
-    int32_t _get_member_line(const godot::StringName &member) const override { return -1; }
+    int32_t _get_member_line(const godot::StringName &member) const override;
     godot::Dictionary _get_constants() const override { return {}; }
     godot::TypedArray<godot::StringName> _get_members() const override { return {}; }
     // Until a build says which fields there are, placeholders keep whatever the scene has.

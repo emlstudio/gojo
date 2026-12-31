@@ -5,42 +5,11 @@ from std.memory import Layout, Pointer, alloc, dealloc
 from std.reflection import reflect
 
 from .generated.api_hash import API_HASH
+from .convert import *
 from .host import Address, Text
 from .script import Script
+from .signal import attach
 from .values import Vector2
-
-comptime TYPE_BOOL: Int32 = 1
-comptime TYPE_INT: Int32 = 2
-comptime TYPE_FLOAT: Int32 = 3
-comptime TYPE_STRING: Int32 = 4
-comptime TYPE_VECTOR2: Int32 = 5
-
-
-def value_type[F: AnyType]() -> Int32:
-    """The type number of a field's type, or 0 if fields of that type aren't supported."""
-    comptime name = reflect[F].name()
-    comptime if name == reflect[Bool].name():
-        return TYPE_BOOL
-    elif name == reflect[Int].name():
-        return TYPE_INT
-    elif name == reflect[Float64].name():
-        return TYPE_FLOAT
-    elif name == reflect[String].name():
-        return TYPE_STRING
-    elif name == reflect[Vector2].name():
-        return TYPE_VECTOR2
-    else:
-        return 0
-
-
-def at[T: AnyType](address: Address) -> Pointer[T, MutAnyOrigin]:
-    return address.value().unsafe_bitcast[T]()
-
-
-def field_at[T: AnyType, F: AnyType](mut field: T) -> Pointer[F, MutAnyOrigin]:
-    """A field seen as its real type F, which value_type has already checked."""
-    return Pointer(to=field).unsafe_bitcast[F]().unsafe_origin_cast[MutAnyOrigin]()
-
 
 def create[T: Script](owner_id: UInt64) -> Address:
     var instance = alloc(Layout[T].single()).unsafe_leak()
@@ -49,6 +18,8 @@ def create[T: Script](owner_id: UInt64) -> Address:
     ref node = reflect[T].field_ref[index](instance[])
     # A node handle is only an ID.
     field_at[F=UInt64](node)[] = owner_id
+    comptime for i in range(reflect[T].field_count()):
+        attach(reflect[T].field_ref[i](instance[]), owner_id, reflect[T].field_names()[i])
     return instance.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutAnyOrigin]()
 
 
@@ -58,20 +29,12 @@ def destroy[T: Script](instance: Address):
     typed.unsafe_free()
 
 
-def ready[T: Script](instance: Address):
-    at[T](instance)[].ready()
-
-
-def process[T: Script](instance: Address, delta: Float64):
-    at[T](instance)[].process(delta)
-
-
 def get[T: Script](instance: Address, field: Int32, out_value: Address) -> UInt8:
     ref script = at[T](instance)[]
     ref out = at[Text](out_value)[]
     comptime for i in range(reflect[T].field_count()):
         comptime type = value_type[reflect[T].field_types()[i]]()
-        comptime if type != 0:
+        comptime if type != 0 and i != reflect[T].field_index["node"]():
             if Int(field) == i:
                 ref f = reflect[T].field_ref[i](script)
                 out.type = type
@@ -83,6 +46,8 @@ def get[T: Script](instance: Address, field: Int32, out_value: Address) -> UInt8
                     ref text = field_at[F=String](f)[]
                     out.length = Int32(text.byte_length())
                     out.bits = UInt64(Int(text.unsafe_ptr()))
+                elif type == TYPE_OBJECT:
+                    out = stored(f)
                 else:  # Int, Float64 and Vector2 are 8 plain bytes
                     out.bits = field_at[F=UInt64](f)[]
                 return 1
@@ -94,7 +59,7 @@ def set[T: Script](instance: Address, field: Int32, in_value: Address) -> UInt8:
     var value = at[Text](in_value)[]
     comptime for i in range(reflect[T].field_count()):
         comptime type = value_type[reflect[T].field_types()[i]]()
-        comptime if type != 0:
+        comptime if type != 0 and i != reflect[T].field_index["node"]():
             if Int(field) == i:
                 if value.type != type:
                     return 0
@@ -103,6 +68,8 @@ def set[T: Script](instance: Address, field: Int32, in_value: Address) -> UInt8:
                     field_at[F=Bool](f)[] = value.bits != 0
                 elif type == TYPE_STRING:
                     field_at[F=String](f)[] = value.copied()
+                elif type == TYPE_OBJECT:
+                    set_handle(f, value.bits)
                 else:
                     field_at[F=UInt64](f)[] = value.bits
                 return 1
@@ -139,8 +106,8 @@ def number(value: Float64) -> String:
     return '"nan"' if isnan(value) else '"inf"' if value > 0 else '"-inf"'
 
 
-def describe[T: Script](path: String) -> String:
-    """One script's entry in the description JSON."""
+def describe[T: Script](path: String, calls: String) -> String:
+    """One script's entry in the description JSON. The build wrote `calls`, its methods and signals, which reflection can't see."""
     var script = T()
     comptime node_index = reflect[T].field_index["node"]()
     comptime name = reflect[T].base_name()
@@ -148,7 +115,7 @@ def describe[T: Script](path: String) -> String:
     var fields = String()
     comptime for i in range(reflect[T].field_count()):
         comptime type = value_type[reflect[T].field_types()[i]]()
-        comptime if type != 0:
+        comptime if type != 0 and i != reflect[T].field_index["node"]():
             comptime field_name = reflect[T].field_names()[i]
             ref f = reflect[T].field_ref[i](script)
             var default: String
@@ -160,6 +127,8 @@ def describe[T: Script](path: String) -> String:
                 default = number(field_at[F=Float64](f)[])
             elif type == TYPE_STRING:
                 default = quoted(field_at[F=String](f)[])
+            elif type == TYPE_OBJECT:
+                default = "null"
             else:
                 var v = field_at[F=Vector2](f)[]
                 default = String("[", number(Float64(v.x)), ", ", number(Float64(v.y)), "]")
@@ -167,9 +136,12 @@ def describe[T: Script](path: String) -> String:
             if fields.byte_length() > 0:
                 fields += ", "
             fields += String('{"index": ', i, ', "name": "', field_name, '", "type": ', type)
-            fields += String(', "default": ', default, ', "hidden": ', hidden, "}")
+            fields += String(', "default": ', default, ', "hidden": ', hidden)
+            comptime if type == TYPE_OBJECT:
+                fields += String(', "class": "', handle_class[reflect[T].field_types()[i]](), '"')
+            fields += "}"
     var out = String('{"path": ', quoted(path), ', "name": "', name, '", "base": "', base)
-    return out + '", "fields": [' + fields + "]}"
+    return out + '", "fields": [' + fields + "], " + calls + "}"
 
 
 def write_description(scripts: List[String], out_text: Address, capacity: Int64) -> Int64:

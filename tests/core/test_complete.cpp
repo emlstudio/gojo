@@ -9,7 +9,7 @@
 static const Api &api() {
     static const Api made = [] {
         Api a;
-        for (const char *path : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "plugin/std_api.txt" }) {
+        for (const char *path : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "godot/functions.mojo", "godot/signal.mojo", "plugin/std_api.txt" }) {
             std::ostringstream text;
             text << std::ifstream(path).rdbuf();
             read_api(a, text.str());
@@ -118,7 +118,47 @@ TEST_CASE("the calls Gojo makes") {
     Completion c = at("from godot import *\nstruct A(Script):\n\tvar node: Node\n\tdef |\n");
     REQUIRE(has(c, "process"));
     CHECK(insert_of(c, "process") == "process(mut self, delta: Float64):");
+    CHECK(insert_of(c, "physics_process") == "physics_process(mut self, delta: Float64):");
+    CHECK(insert_of(c, "unhandled_input") == "unhandled_input(mut self, event: InputEvent):");
+    CHECK(insert_of(c, "draw") == "draw(mut self):");
     CHECK(!has(at("struct A(Script):\n    def ready(mut self):\n        pass\n    def |\n"), "ready"));
+}
+
+TEST_CASE("printing to Godot's Output panel") {
+    CHECK(insert_of(in_script("Godot.|"), "print") == "print(");
+}
+
+static std::string argument(const Completion &c) { return c.hint.substr(c.argument, c.argument_end - c.argument); }
+
+TEST_CASE("signals") {
+    std::string start = "from godot import *\nstruct A(Script):\n    var node: Node2D\n    var hit: Signal[Int, Vector2]\n    def go(self):\n        self.";
+    Completion c = at(start + "hit.|\n");
+    CHECK(insert_of(c, "emit") == "emit(");
+    CHECK(c.suggestions.size() == 1);
+    c = at(start + "hit.emit(1, |\n");
+    CHECK(c.hint == "emit(Int, Vector2)");
+    CHECK(argument(c) == "Vector2");
+    CHECK(insert_of(at(start + "node.con|\n"), "connect") == "connect(");
+}
+
+TEST_CASE("other scripts") {
+    Api with = api();
+    read_nodes(with, "struct OldNode(NodeMethods):\n    var id: UInt64\n");
+    read_nodes(with, "from godot import *\n\n\nstruct BallNode(Area2DMethods):\n    var id: UInt64\n\n    def serve(self, side: Int):\n        pass\n");
+    auto at = [&](std::string code) {
+        size_t cursor = code.find('|');
+        return complete(with, code.erase(cursor, 1), cursor);
+    };
+    CHECK(has(at("from game.nodes import |"), "BallNode"));
+    CHECK(!has(at("from game.nodes import |"), "OldNode"));
+    CHECK(has(at("from |"), "game"));
+    CHECK(has(at("from game.|"), "nodes"));
+    std::string start = "from godot import *\nfrom game.nodes import BallNode\nstruct A(Script):\n    var node: Node2D\n    var ball: BallNode\n    def go(self):\n        ";
+    CHECK(insert_of(at(start + "self.ball.|\n"), "serve") == "serve(");
+    CHECK(has(at(start + "self.ball.set_pos|\n"), "set_position"));
+    CHECK(at(start + "self.ball.serve(|\n").hint == "serve(side: Int)");
+    CHECK(has(at(start + "Ball|\n"), "BallNode"));
+    CHECK(!has(at("from godot import *\nstruct A(Script):\n    var node: Node2D\n    def go(self):\n        Ball|\n"), "BallNode"));
 }
 
 TEST_CASE("nothing in comments, strings and new names") {
@@ -128,8 +168,6 @@ TEST_CASE("nothing in comments, strings and new names") {
     CHECK(in_script("var pl|").suggestions.empty());
     CHECK(at("struct S|").suggestions.empty());
 }
-
-static std::string argument(const Completion &c) { return c.hint.substr(c.argument, c.argument_end - c.argument); }
 
 TEST_CASE("the call around the cursor") {
     Completion c = in_script("self.node.set_position(|)");

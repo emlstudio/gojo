@@ -1,0 +1,76 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.mojo" id="1"]
+[ext_resource type="Script" path="res://scripts/paddle.mojo" id="2"]
+[ext_resource type="PackedScene" path="res://ball.tscn" id="3"]
+
+[sub_resource type="RectangleShape2D" id="4"]
+size = Vector2(16, 96)
+
+[node name="Main" type="Node2D" node_paths=PackedStringArray("left", "right", "left_score", "right_score", "message")]
+process_mode = 3
+script = ExtResource("1")
+ball_scene = ExtResource("3")
+left = NodePath("Left")
+right = NodePath("Right")
+left_score = NodePath("LeftScore")
+right_score = NodePath("RightScore")
+message = NodePath("Message")
+
+[node name="Left" type="Area2D" parent="."]
+process_mode = 1
+position = Vector2(40, 324)
+script = ExtResource("2")
+
+[node name="Shape" type="CollisionShape2D" parent="Left"]
+shape = SubResource("4")
+
+[node name="Look" type="ColorRect" parent="Left"]
+offset_left = -8.0
+offset_top = -48.0
+offset_right = 8.0
+offset_bottom = 48.0
+mouse_filter = 2
+
+[node name="Right" type="Area2D" parent="."]
+process_mode = 1
+position = Vector2(1112, 324)
+script = ExtResource("2")
+computer = true
+speed = 320.0
+
+[node name="Shape" type="CollisionShape2D" parent="Right"]
+shape = SubResource("4")
+
+[node name="Look" type="ColorRect" parent="Right"]
+offset_left = -8.0
+offset_top = -48.0
+offset_right = 8.0
+offset_bottom = 48.0
+mouse_filter = 2
+
+[node name="LeftScore" type="Label" parent="."]
+offset_left = 356.0
+offset_top = 24.0
+offset_right = 516.0
+offset_bottom = 124.0
+theme_override_font_sizes/font_size = 72
+text = "0"
+horizontal_alignment = 1
+
+[node name="RightScore" type="Label" parent="."]
+offset_left = 636.0
+offset_top = 24.0
+offset_right = 796.0
+offset_bottom = 124.0
+theme_override_font_sizes/font_size = 72
+text = "0"
+horizontal_alignment = 1
+
+[node name="Message" type="Label" parent="."]
+offset_left = 176.0
+offset_top = 440.0
+offset_right = 976.0
+offset_bottom = 500.0
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1

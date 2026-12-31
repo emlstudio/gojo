@@ -37,9 +37,9 @@ public:
     bool _supports_builtin_mode() const override { return false; }
     bool _supports_documentation() const override { return false; }
     bool _can_inherit_from_file() const override { return false; }
-    int32_t _find_function(const Str &function, const Str &code) const override { return -1; }
-    Str _make_function(const Str &class_name, const Str &function, const Strings &args) const override { return {}; }
-    bool _can_make_function() const override { return false; }
+    int32_t _find_function(const Str &function, const Str &code) const override { return find_function(function, code); }
+    Str _make_function(const Str &class_name, const Str &function, const Strings &args) const override;
+    bool _can_make_function() const override { return true; }
     godot::Error _open_in_external_editor(const godot::Ref<godot::Script> &script, int32_t line, int32_t column) override { return godot::ERR_UNAVAILABLE; }
     bool _overrides_external_editor() override { return false; }
     godot::ScriptLanguage::ScriptNameCasing _preferred_file_name_casing() const override { return godot::ScriptLanguage::SCRIPT_NAME_CASING_SNAKE_CASE; }
@@ -80,6 +80,10 @@ public:
 
     // A template's text with its struct and node type filled in.
     static Str fill_template(const Str &text, const Str &file_name, const Str &base);
+    // A new method for a signal to call, indented like the script's code. Arguments are as in "area:Area2D".
+    static godot::String make_handler(const godot::String &name, const godot::PackedStringArray &args, const godot::String &code);
+    // The line where a script's method starts, or -1.
+    static int32_t find_function(const godot::String &name, const godot::String &code);
 
 protected:
     static void _bind_methods();

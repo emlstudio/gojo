@@ -124,9 +124,9 @@ struct Compiler {
 };
 
 // Compiles the part of the godot package that these scripts use into <out>/godot.mojoc,
-// unless that is what it holds already. Returns an error, or nothing.
-static std::string compile_package(const Compiler &compiler, const fs::path &package, const std::vector<ScriptSource> &sources, const fs::path &cache, const fs::path &out) {
-    std::set<std::string> names;
+// unless that is what it holds already. Gives Godot's classes too. Returns an error, or nothing.
+static std::string compile_package(const Compiler &compiler, const fs::path &package, const std::vector<ScriptSource> &sources, const fs::path &cache, const fs::path &out, ClassList &classes) {
+    std::set<std::string> names = { "InputEvent" };  // godot/script.mojo uses it
     for (const ScriptSource &source : sources) {
         names.merge(names_in(source.text));
     }
@@ -136,7 +136,11 @@ static std::string compile_package(const Compiler &compiler, const fs::path &pac
         if (item.path().extension() == ".mojo") {
             std::string name = item.path().lexically_relative(package).generic_string();
             std::string text = read_file(item.path());
-            files[name] = name == "generated/classes.mojo" ? trim_api(text, names) : text;
+            if (name == "generated/classes.mojo") {
+                classes = ClassList(text);
+                text = trim_api(text, names);
+            }
+            files[name] = text;
         }
     }
     for (auto &[name, text] : files) {
@@ -169,11 +173,12 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     Compiler compiler(setup.mojo);
     auto mojo = [&](std::vector<std::string> arguments) { return compiler.run(arguments, stage_dir); };
 
-    std::string error = compile_package(compiler, setup.godot_package, sources, cache, package);
+    ClassList classes;
+    std::string error = compile_package(compiler, setup.godot_package, sources, cache, package, classes);
     if (!error.empty()) {
         return failed(error);
     }
-    Stage stage = make_stage(sources);
+    Stage stage = make_stage(sources, classes);
     write_stage(stage_dir, stage.files);
     std::vector<int> numbers = build_numbers(builds);
     int number = numbers.empty() ? 1 : numbers.back() + 1;

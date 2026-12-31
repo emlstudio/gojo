@@ -38,8 +38,10 @@ installed = [
     env.Install(addon + "/mojo/godot/generated", Glob("godot/generated/*.mojo")),
 ]
 Default(core_tests, describe, tool, library, installed)
-env.Alias("example", [env.Install("example/addons/gojo", ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
-                      env.Install("example/addons/gojo/bin", [library, describe]),
-                      env.Install("example/addons/gojo/mojo", "plugin/std_api.txt"),
-                      env.Install("example/addons/gojo/mojo/godot", Glob("godot/*.mojo")),
-                      env.Install("example/addons/gojo/mojo/godot/generated", Glob("godot/generated/*.mojo"))])
+for project in ["example", "pong"]:
+    folder = project + "/addons/gojo"
+    env.Alias(project, [env.Install(folder, ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
+                        env.Install(folder + "/bin", [library, describe]),
+                        env.Install(folder + "/mojo", "plugin/std_api.txt"),
+                        env.Install(folder + "/mojo/godot", Glob("godot/*.mojo")),
+                        env.Install(folder + "/mojo/godot/generated", Glob("godot/generated/*.mojo"))])

@@ -1,9 +1,15 @@
 #pragma once
 #include "script.h"
 
+#include <deque>
 #include <map>
 
 namespace gojo {
+
+struct WaitingCall {
+    godot::StringName method;
+    std::vector<godot::Variant> args;
+};
 
 // One script attached to one node, in the game.
 struct GojoInstance {
@@ -14,20 +20,37 @@ struct GojoInstance {
     std::map<godot::StringName, godot::Variant> kept;  // field values while it isn't running
     bool readied = false;
     bool on_main_thread = true;  // false for a node made on another thread, until Godot calls _ready
-    bool *deleted = nullptr;  // set while a call is running, to notice if the call deletes this
+    uint8_t called = 0;  // which callbacks Godot was told to call, as bits
+    bool *deleted = nullptr;  // set while a method is running, to notice if it deletes this
+    std::deque<WaitingCall> waiting;  // calls made while a method was running
 
     // Returns what Godot expects from Script::instance_create, or null with an error logged.
     static void *create(const godot::Ref<GojoScript> &script, godot::Object *owner);
-    static bool has_method(const godot::StringName &method);
 
     ~GojoInstance();
     void start();     // creates the script object from the loaded library and gives it the kept values
-    void catch_up();  // calls ready if Godot did so while the script wasn't running
+    void catch_up();  // after a new build: calls ready if Godot did so while the script wasn't running, and updates callbacks
     void stop();      // keeps the values and destroys the script object
     bool set(const godot::StringName &name, const godot::Variant &value);
     bool get(const godot::StringName &name, godot::Variant &value) const;
-    void run(bool ready, double delta);
-    void call(const godot::StringName &method, const godot::Variant **args, int64_t count, GDExtensionCallError &error);
+    // The instance on an object, or null.
+    static GojoInstance *on(const godot::Object *object);
+    // The instance whose method is running now, or null.
+    static GojoInstance *running();
+    bool busy() const { return deleted != nullptr; }
+
+    bool has_method(const godot::StringName &method) const;
+    // Runs a method with arguments of the right types, then the calls that had to wait for it. A script's
+    // methods never run inside each other, because Mojo relies on nothing else changing the script's
+    // fields. So if one is running already, this call waits too, or fails if it has a result.
+    godot::Variant call_method(const Method &method, const std::vector<godot::Variant> &args);
+    godot::Variant call(const godot::StringName &method, const godot::Variant **args, int64_t count, GDExtensionCallError &error);
+
+private:
+    uint8_t callbacks() const;  // which the script has
+    void tell_callbacks();
+    void check_connections() const;  // logs those that the new build no longer fits
+    void ready();
 };
 
 }  // namespace gojo

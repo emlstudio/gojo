@@ -65,9 +65,50 @@ func run() -> void:
 		check("set_position(" in offered, "typing self.node.set_pos suggests set_position: %s" % [offered.slice(0, 5)])
 		check("speed" in suggest(code, good + "        self."), "and self. suggests the script's own fields")
 		check("split(" in suggest(code, good + "        var é = \"é\"\n        é."), "with letters outside English too")
+		check("PlayerNode" in suggest(code, "from game.nodes import "), "the scripts themselves can be imported")
 		var start := Time.get_ticks_usec()
 		suggest(code, good + "        S")
 		check(Time.get_ticks_usec() - start < 100000, "quickly: %.1f ms" % ((Time.get_ticks_usec() - start) / 1000.0))
+
+	print("EXPECT_ERROR Parameter \"t\" is null")
+	save(good.replace("    var _time: Float64\n", "    var _time: Float64\n    var hit: Signal[Node2D, Int]\n").replace("        self._time = 0.0\n", "        self._time = 0.0\n        self.hit = Signal[Node2D, Int]()\n") + "\n    def on_hit(mut self, by: Node2D, power: Int):\n        pass\n")
+	check(await until(func(): return player.has_signal("hit")), "a script's signals are there to connect in the editor")
+	var script: Script = player.get_script()
+	var hit: Dictionary = script.get_script_signal_list()[0]
+	check(hit.args.size() == 2 and hit.args[0].class_name == &"Node2D" and hit.args[1].type == TYPE_INT, "with their arguments: %s" % hit)
+	var handlers := script.get_script_method_list().filter(func(m): return m.name == "on_hit")
+	check(handlers.size() == 1 and handlers[0].args.size() == 2, "and so are its methods")
+	check(player.has_method("on_hit"), "which the node has")
+	player.connect("hit", Callable(player, "on_hit"), CONNECT_PERSIST)
+	EditorInterface.save_scene()
+	check('[connection signal="hit" from="Player" to="Player" method="on_hit"]' in FileAccess.get_file_as_string("res://main.tscn"), "a connection is saved")
+	print("EXPECT_ERROR Parameter \"t\" is null")
+	save(good.replace("    var _time: Float64\n", "    var _time: Float64\n    var label: Label\n    var skin: Texture2D\n    var made: PackedScene\n    var tween: Tween\n").replace("        self._time = 0.0\n", "        self._time = 0.0\n        self.label = Label()\n        self.skin = Texture2D()\n        self.made = PackedScene()\n        self.tween = Tween()\n"))
+	check(await until(func(): return "made" in shown(player)), "fields for objects appear: %s" % [shown(player)])
+	var hints := {}
+	for p in player.get_property_list():
+		hints[p.name] = [p.hint, p.hint_string]
+	check(hints.label == [PROPERTY_HINT_NODE_TYPE, "Label"], "a node field offers nodes: %s" % [hints.label])
+	check(hints.skin == [PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"] and hints.made == [PROPERTY_HINT_RESOURCE_TYPE, "PackedScene"], "the others files")
+	check(not "node" in shown(player) and not "tween" in shown(player), "and what the Inspector can't choose isn't shown")
+	var title := Label.new()
+	title.name = "Title"
+	EditorInterface.get_edited_scene_root().add_child(title)
+	title.owner = EditorInterface.get_edited_scene_root()
+	player.set("label", title)
+	player.set("skin", GradientTexture2D.new())
+	EditorInterface.save_scene()
+	check('label = NodePath("../Title")' in FileAccess.get_file_as_string("res://main.tscn"), "a chosen node is saved as its path")
+	EditorInterface.reload_scene_from_path("res://main.tscn")
+	player = open_player()
+	check(player.get("label") == player.get_node("../Title") and player.get("skin") is GradientTexture2D, "and is there when the scene is opened again")
+
+	var args := PackedStringArray(["area:Area2D", "from:int", "name:StringName", "x:float", "on:bool"])
+	var made := "def on_x(mut self, area: Area2D, from_: Int, name: String, x: Float64, on: Bool):"
+	check(GojoLanguage.make_handler("on_x", args, good) == "    %s\n        pass\n" % made, "Connect writes a method: %s" % GojoLanguage.make_handler("on_x", args, good))
+	check(GojoLanguage.make_handler("on_x", args, "struct A(Script):\n\tvar node: Node\n") == "\t%s\n\t\tpass\n" % made, "indented like the file")
+	check(GojoLanguage.find_function("process", "struct A(Script):\n    var node: Node\n\n    def process(mut self, delta: Float64):\n        pass\n") == 4, "or finds the one there is")
+	check(GojoLanguage.find_function("process", good.replace("def process", "def other")) == -1, "if there is one")
 
 	var output := []
 	OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)

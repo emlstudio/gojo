@@ -1,6 +1,7 @@
 #pragma once
-#include "gojo_abi.h"
+#include "values.h"
 
+#include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/variant/variant.hpp>
 #include <vector>
 
@@ -9,11 +10,27 @@ namespace gojo {
 struct Field {
     int index;
     godot::StringName name;
-    godot::Variant::Type type;
+    GojoType type;
     godot::Variant default_value;
     bool hidden;
 
+    // How Godot shows and saves it.
     uint32_t usage() const;
+    godot::PropertyHint hint() const;
+    godot::String hint_string() const { return hint() == godot::PROPERTY_HINT_NONE ? godot::String() : godot::String(type.class_name); }
+};
+
+struct Method {
+    int index;
+    godot::StringName name, godot_name;  // process is _process to Godot
+    std::vector<GojoType> types;
+    GojoType returns;  // nil if it returns nothing
+    int line;
+};
+
+struct SignalInfo {
+    godot::StringName name;
+    std::vector<GojoType> types;
 };
 
 struct ScriptInfo {
@@ -21,8 +38,12 @@ struct ScriptInfo {
     godot::String path;  // relative to res://
     godot::StringName name, base;
     std::vector<Field> fields;
+    std::vector<Method> methods;
+    std::vector<SignalInfo> signals;
 
     const Field *find(const godot::StringName &field) const;
+    // By its own name, or by what Godot calls it: _process for process.
+    const Method *find_method(const godot::StringName &method) const;
 };
 
 // What a build contains, as written by gojo_describe.
@@ -32,9 +53,5 @@ struct Description {
     bool load(const godot::String &file, godot::String &error);
     const ScriptInfo *find(const godot::String &path) const;
 };
-
-// The value as the wanted type, or nil if it doesn't convert. Whole numbers and floats convert both ways.
-godot::Variant converted(const godot::Variant &value, godot::Variant::Type type);
-godot::Variant to_variant(const GojoValue &value);
 
 }  // namespace gojo

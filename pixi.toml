@@ -7,6 +7,7 @@ version = "0.1.0"
 
 [tasks]
 build = "scons -Q -j10 . example"
+pong = "scons -Q -j10 pong"
 # For the tests: leaves the add-on in example/ alone, which may be open in the editor.
 compile = "scons -Q -j10"
 # Builds compile only the parts of the API that scripts use, so check here that all of it compiles.

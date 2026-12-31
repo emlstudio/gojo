@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/godot.hpp>
 
+#include <algorithm>
 #include <mutex>
 #include <vector>
 
@@ -92,7 +93,57 @@ void *GojoScript::_placeholder_instance_create(Object *object) const {
 
 bool GojoScript::_instance_has(Object *object) const { return object->get_script() == Variant(this); }
 
-bool GojoScript::_has_method(const StringName &method) const { return GojoInstance::has_method(method); }
+bool GojoScript::_has_method(const StringName &method) const {
+    const ScriptInfo *i = info();
+    return method == StringName("_ready") || (i && i->find_method(method));
+}
+
+// Mojo's signals have no names for what they send, and Godot wants some.
+static Dictionary godot_info(const StringName &name, const std::vector<GojoType> &types, const GojoType &returns = {}) {
+    auto property = [](const GojoType &type, const String &called) {
+        return PropertyInfo(type.type, called, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, type.class_name);
+    };
+    MethodInfo info;
+    info.name = name;
+    info.return_val = property(returns, "");
+    for (size_t i = 0; i < types.size(); i++) {
+        info.arguments.push_back(property(types[i], types.size() == 1 ? String("value") : "value" + String::num_int64(int64_t(i) + 1)));
+    }
+    return info;
+}
+
+Dictionary GojoScript::_get_method_info(const StringName &method) const {
+    const ScriptInfo *i = info();
+    const Method *m = i ? i->find_method(method) : nullptr;
+    return m ? godot_info(m->name, m->types, m->returns) : Dictionary();
+}
+
+TypedArray<Dictionary> GojoScript::_get_script_method_list() const {
+    TypedArray<Dictionary> list;
+    if (const ScriptInfo *i = info()) {
+        for (const Method &m : i->methods) {
+            list.push_back(godot_info(m.name, m.types, m.returns));
+        }
+    }
+    return list;
+}
+
+TypedArray<Dictionary> GojoScript::_get_script_signal_list() const {
+    TypedArray<Dictionary> list;
+    if (const ScriptInfo *i = info()) {
+        for (const SignalInfo &s : i->signals) {
+            list.push_back(godot_info(s.name, s.types));
+        }
+    }
+    return list;
+}
+
+bool GojoScript::_has_script_signal(const StringName &signal) const {
+    const ScriptInfo *i = info();
+    return i && std::any_of(i->signals.begin(), i->signals.end(), [&](const SignalInfo &s) { return s.name == signal; });
+}
+
+int32_t GojoScript::_get_member_line(const StringName &member) const { return GojoLanguage::find_function(member, source); }
 
 ScriptLanguage *GojoScript::_get_language() const { return GojoLanguage::get(); }
 
@@ -113,7 +164,10 @@ TypedArray<Dictionary> GojoScript::_get_script_property_list() const {
         for (const Field &f : i->fields) {
             Dictionary d;
             d["name"] = f.name;
-            d["type"] = f.type;
+            d["type"] = f.type.type;
+            d["class_name"] = f.type.class_name;
+            d["hint"] = f.hint();
+            d["hint_string"] = f.hint_string();
             d["usage"] = f.usage();
             list.push_back(d);
         }

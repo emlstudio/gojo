@@ -51,6 +51,36 @@ std::set<std::string> names_in(const std::string &code) {
     return names;
 }
 
+ClassList::ClassList(std::string classes) : text(std::move(classes)) {
+    for (size_t at = text.find("\n\n\n"); at != std::string::npos; at = text.find("\n\n\n", at + 1)) {
+        std::string_view start = std::string_view(text).substr(at + 3, 200);
+        if (start.substr(0, 7) == "struct ") {
+            names.emplace(first_name_after(start, "struct "));
+        } else if (start.substr(0, 6) == "trait ") {
+            traits.emplace(first_name_after(start, "trait "), at + 3);
+        }
+    }
+}
+
+bool ClassList::has_method(const std::string &class_name, const std::string &method) const {
+    static const std::set<std::string> handle = { "id", "instance_id", "from_id", "class_name", "is_valid", "free", "cast", "connect", "disconnect" };
+    if (handle.count(method)) {
+        return true;
+    }
+    auto trait = traits.find(class_name + "Methods");
+    while (trait != traits.end()) {
+        std::string_view block = std::string_view(text).substr(trait->second);
+        block = block.substr(0, block.find("\n\n\n"));
+        for (const char *end : { "(", "[" }) {
+            if (block.find("    def " + method + end) != std::string_view::npos) {
+                return true;
+            }
+        }
+        trait = traits.find(std::string(first_name_after(block, "(")));
+    }
+    return false;
+}
+
 // tools/gen_api.py separates top-level blocks with two empty lines, and methods with one.
 std::string trim_api(const std::string &classes, const std::set<std::string> &names) {
     std::vector<std::string_view> blocks = split(classes, "\n\n\n");

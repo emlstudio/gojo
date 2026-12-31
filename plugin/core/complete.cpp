@@ -158,6 +158,7 @@ static Member read_def(string_view text) {
     if (end != string_view::npos) {
         string_view rest = text.substr(end);
         size_t arrow = rest.find("->");
+        m.raises = rest.substr(0, arrow).find("raises") != string_view::npos;
         size_t colon = rest.rfind(':');
         if (arrow != string_view::npos) {
             m.type = clean_type(rest.substr(arrow + 2, colon == string_view::npos || colon < arrow ? string_view::npos : colon - arrow - 2));
@@ -176,6 +177,16 @@ static Member read_field(string_view text, Member::Kind kind) {
     }
     return m;
 }
+
+std::vector<string> split_list(const string &text) {
+    std::vector<string> out;
+    for (string_view part : split(text)) {
+        out.emplace_back(part);
+    }
+    return out;
+}
+
+string declared_type(const string &text) { return read_field(text, Member::Field).type; }
 
 void read_api(Api &api, const string &code) {
     std::vector<string_view> lines = lines_of(code);
@@ -213,6 +224,7 @@ void read_api(Api &api, const string &code) {
                     size_t end = i < text.size() && text[i] == open ? closed(text, i) : string_view::npos;
                     if (end != string_view::npos) {
                         for (string_view part : split(text.substr(i + 1, end - i - 2))) {
+                            part.remove_prefix(part[0] == '*' ? 1 : 0);  // as in Signal[*Ts]
                             string name(part.substr(0, word_end(part, 0)));
                             (open == '[' ? type->type_names : type->bases).push_back(name);
                         }
@@ -238,6 +250,7 @@ void read_api(Api &api, const string &code) {
             continue;
         }
         if (starts(text, "def ")) {
+            int line_number = int(n) + 1;
             string joined(text.substr(4));
             size_t open = joined.find('(');
             // A long signature goes on over the next lines.
@@ -250,16 +263,33 @@ void read_api(Api &api, const string &code) {
                 n++;
             }
             Member m = read_def(trim(joined));
+            m.line = line_number;
             m.is_static = is_static;
             if (!m.name.empty()) {
                 (type ? type->members : api.functions).push_back(std::move(m));
             }
         } else if (type && starts(text, "var ")) {
             type->members.push_back(read_field(trim(text.substr(4)), Member::Field));
+            type->members.back().line = int(n) + 1;
         } else if (type && starts(text, "comptime ")) {
             type->members.push_back(read_field(trim(text.substr(9)), Member::Constant));
         }
         is_static = text == "@staticmethod";
+    }
+}
+
+void read_nodes(Api &api, const string &code) {
+    std::vector<string> &names = api.modules["game.nodes"];
+    for (const string &name : names) {
+        api.types.erase(name);
+    }
+    names.clear();
+    Api read;
+    read_api(read, code);
+    for (auto &[name, type] : read.types) {
+        type.is_script = true;
+        names.push_back(name);
+        api.types[name] = std::move(type);
     }
 }
 
@@ -272,6 +302,7 @@ struct Value {
     string type;
     bool is_type = false;
     const Member *function = nullptr;
+    string owner;  // the type the function belongs to
 };
 
 class Reader {
@@ -508,7 +539,7 @@ public:
                 }
                 owner = v.type;
                 types_given.clear();
-                v = m->kind == Member::Method ? Value{ "", false, m } : Value{ filled(m->type, owner) };
+                v = m->kind == Member::Method ? Value{ "", false, m, owner } : Value{ filled(m->type, owner) };
                 i = end;
             } else if (text[i] == '[' || text[i] == '(') {
                 size_t end = closed(text, i);
@@ -685,7 +716,7 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
     };
     auto add_types = [&](const Api &from) {
         for (const auto &type : from.types) {
-            if (!ends_with(type.first, "Methods") && type.first[0] != '_') {
+            if (!ends_with(type.first, "Methods") && type.first[0] != '_' && !type.second.is_script) {
                 add(Suggestion::Class, type.first, type.first);
             }
         }
@@ -712,7 +743,10 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
                     add(Suggestion::Word, module.first.substr(4), module.first.substr(4));
                 }
             }
+        } else if (ends_with(left, "game.")) {
+            add(Suggestion::Word, "nodes", "nodes");
         } else if (left == "from" || left == "import") {
+            add(Suggestion::Word, "game", "game");
             add(Suggestion::Word, "godot", "godot");
             add(Suggestion::Word, "std", "std");
         }
@@ -721,7 +755,7 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
 
     Reader reader(api, code, cursor);
 
-    // A new name. For a script's methods, only two are called by Gojo.
+    // A new name. These are the methods that Godot calls.
     size_t last_start = left.size();
     while (last_start > 0 && word(left[last_start - 1])) {
         last_start--;
@@ -730,7 +764,8 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
     if (last == "def") {
         const TypeInfo *type = reader.info(reader.struct_name);
         if (type && std::find(type->bases.begin(), type->bases.end(), "Script") != type->bases.end()) {
-            for (const char *signature : { "ready(mut self):", "process(mut self, delta: Float64):" }) {
+            for (const char *signature : { "ready(mut self):", "process(mut self, delta: Float64):", "physics_process(mut self, delta: Float64):",
+                         "unhandled_input(mut self, event: InputEvent):", "draw(mut self):" }) {
                 string name = string(signature).substr(0, string(signature).find('('));
                 if (std::none_of(type->members.begin(), type->members.end(), [&](const Member &m) { return m.name == name; })) {
                     add(Suggestion::Function, name, signature);
@@ -785,7 +820,11 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
         const Member *f = v.function ? v.function : v.is_type ? reader.constructor(v.type) : nullptr;
         if (f) {
             out.hint = (v.function ? f->name : v.type) + "(";
-            std::vector<string_view> parts = split(f->parameters);
+            string parameters = f->parameters;
+            if (starts(v.owner, "Signal[") && f->name == "emit") {  // takes what the signal sends
+                parameters = v.owner.substr(7, v.owner.size() - 8);
+            }
+            std::vector<string_view> parts = split(parameters);
             for (size_t i = 0; i < parts.size(); i++) {
                 out.hint += i ? ", " : "";
                 if (i == commas.back()) {

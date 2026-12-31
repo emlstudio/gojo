@@ -16,6 +16,15 @@ project() {
     echo "res://addons/gojo/gojo.gdextension" > "build/projects/$1/.godot/extension_list.cfg"
 }
 
+# play <folder> <name>: a copy of a game in this repository, with its test
+play() {
+    mkdir -p "build/projects/$2/addons" "build/projects/$2/tests" "build/projects/$2/.godot"
+    (cd "$1" && tar cf - --exclude ./addons --exclude ./.godot .) | tar xf - -C "build/projects/$2"
+    cp -R build/addon "build/projects/$2/addons/gojo"
+    cp "tests/$2.gd" "build/projects/$2/tests/"
+    echo "res://addons/gojo/gojo.gdextension" > "build/projects/$2/.godot/extension_list.cfg"
+}
+
 # install <fixture> <number>: makes a fixture's library the reload project's build <number>.
 # The helper loads the final file, as in a real build: macOS checks a new library for
 # about 100 ms the first time it is loaded, and that must not happen in the game.
@@ -43,7 +52,16 @@ project build
 project api
 project spawn
 project threads
+project callbacks
+project signals
+project objects
+project together
+play pong pong
 cp tests/fixtures/spawn/scripts/*.mojo build/projects/spawn/scripts/
+cp tests/fixtures/callbacks/scripts/*.mojo build/projects/callbacks/scripts/
+cp -R tests/fixtures/signals/. build/projects/signals/
+cp -R tests/fixtures/objects/. build/projects/objects/
+cp tests/fixtures/together/scripts/*.mojo build/projects/together/scripts/
 cp tests/fixtures/api/scripts/*.mojo build/projects/api/scripts/
 project editor
 rm -rf build/projects/editor/.godot/gojo
@@ -51,6 +69,11 @@ cp -R tests/fixtures/editor_driver/addons/editor_driver build/projects/editor/ad
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_driver/plugin.cfg")\n' >> build/projects/editor/project.godot
 compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
+compile build/projects/callbacks & pids="$pids $!"
+compile build/projects/signals & pids="$pids $!"
+compile build/projects/objects & pids="$pids $!"
+compile build/projects/together & pids="$pids $!"
+compile build/projects/pong & pids="$pids $!"
 compile build/projects/api & pids="$pids $!"
 for name in player_v1 player_v2 reload/a reload/b reload/renamed reload/gone; do
     cp -R "tests/fixtures/$name" build/fixtures/
@@ -69,15 +92,17 @@ cp -R build/projects/attach build/projects/slice
 rm -rf build/projects/slice/.godot/gojo
 
 [ "$1" = prepare ] && exit 0
-godot_test() { python3 tests/godot/run.py 60 "build/projects/$1" --script "res://tests/$1.gd"; }
-godot_test reload & reload=$!  # long, but mostly waiting
+godot_test() { name=$1; shift; python3 tests/godot/run.py 60 "build/projects/$name" "$@" --script "res://tests/$name.gd"; }
+godot_test reload & long="$!"  # these two are long, but mostly waiting
+godot_test objects & long="$long $!"
 build/core_tests -ns & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"
-for name in attach api build spawn threads; do
+for name in attach api build spawn threads callbacks signals together; do
     godot_test $name & pids="$pids $!"
 done
+godot_test pong --fixed-fps 60 & pids="$pids $!"
 python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
 finish || others=failed
 # This one measures time, so it waits for the tests that compile.
-python3 tests/godot/slice.py build/projects/slice & pids="$reload $!"
+python3 tests/godot/slice.py build/projects/slice & pids="$long $!"
 finish && [ -z "$others" ]

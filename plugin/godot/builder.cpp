@@ -84,7 +84,7 @@ void GojoBuilder::report() const {
             continue;
         }
         String path = "res://" + String::utf8(d.path.c_str());
-        _err_print_error("", path.utf8().get_data(), d.line, vformat("%s:%d:%d: %s", path, d.line, d.column, message));
+        _err_print_error("", path.utf8().get_data(), d.line, vformat("%s:%d:%d: %s", path, d.line, d.column, message), false, d.warning);
     }
 }
 
@@ -140,6 +140,9 @@ bool GojoBuilder::build_and_wait() {
 Array GojoBuilder::get_errors() const {
     Array list;
     for (const Diagnostic &d : last.errors) {
+        if (d.warning) {
+            continue;  // these are for marking scripts as broken
+        }
         Dictionary e;
         e["path"] = d.path.empty() ? String() : "res://" + String::utf8(d.path.c_str());
         e["line"] = d.line;

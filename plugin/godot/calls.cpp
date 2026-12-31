@@ -9,6 +9,7 @@
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/godot.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 #include <cstdlib>
 #include <cstring>
@@ -56,9 +57,7 @@ static void return_text(const String &string, void *ret) {
     GojoValue *v = static_cast<GojoValue *>(ret);
     v->type = GOJO_STRING;
     v->length = int32_t(bytes.length());
-    char *copy = static_cast<char *>(malloc(size_t(v->length) + 1));
-    memcpy(copy, bytes.get_data(), size_t(v->length) + 1);
-    v->s = copy;
+    v->s = gojo_host_text_copy(bytes.get_data(), v->length);
 }
 
 // A String, StringName or NodePath being passed to Godot.
@@ -158,6 +157,15 @@ void gojo_host_call(int32_t number, uint64_t object_id, const void *const *argum
         default: call(ret);
     }
 }
+
+const char *gojo_host_text_copy(const char *bytes, int32_t length) {
+    char *copy = static_cast<char *>(malloc(size_t(length) + 1));
+    memcpy(copy, bytes, size_t(length));
+    copy[length] = 0;
+    return copy;
+}
+
+void gojo_host_print(const GojoValue *line) { UtilityFunctions::print(text(line)); }
 
 void gojo_host_text_free(const char *returned) { free(const_cast<char *>(returned)); }
 

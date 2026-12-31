@@ -47,7 +47,7 @@ bool ScriptHost::load(int64_t number, String &error) {
     library = std::move(next);
     loaded = std::move(next_description);
     build = number;
-    absent.clear();
+    reported.clear();
     // From here on script code runs, and it may add and free nodes with scripts.
     std::vector<GojoInstance *> waiting = all_instances();
     for (GojoInstance *instance : waiting) {
@@ -112,8 +112,14 @@ bool ScriptHost::load_current() {
 }
 
 void ScriptHost::report_absent(const String &file) {
-    if (library && absent.insert(file).second) {
-        ERR_PRINT(vformat("%s isn't in the current build, so its nodes don't run", file));
+    if (library) {
+        report_once(vformat("%s isn't in the current build, so its nodes don't run", file));
+    }
+}
+
+void ScriptHost::report_once(const String &problem) {
+    if (reported.insert(problem).second) {
+        ERR_PRINT(problem);
     }
 }
 

@@ -8,8 +8,12 @@
 #include "stage.h"
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
+#include <godot_cpp/classes/editor_interface.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
+#include <godot_cpp/classes/script_editor.hpp>
+#include <godot_cpp/classes/script_editor_base.hpp>
+#include <godot_cpp/classes/text_edit.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 #include <algorithm>
@@ -65,7 +69,53 @@ String GojoLanguage::fill_template(const String &text, const String &file_name, 
     return text.replace("_CLASS_", taken ? name + "Script" : name).replace("_BASE_", base);
 }
 
+String GojoLanguage::make_handler(const String &name, const PackedStringArray &args, const String &code) {
+    static const std::pair<const char *, const char *> renamed[] = { { "bool", "Bool" }, { "int", "Int" }, { "float", "Float64" }, { "StringName", "String" }, { "NodePath", "String" } };
+    String signature = "def " + name + "(mut self";
+    for (const String &arg : args) {
+        String called = arg.get_slice(":", 0), type = arg.get_slice(":", 1);
+        const std::vector<std::string> &keywords = mojo_keywords(), &control = mojo_control_flow();
+        std::string word = called.utf8().get_data();
+        bool taken = std::count(keywords.begin(), keywords.end(), word) || std::count(control.begin(), control.end(), word);
+        for (const auto &[godot_name, mojo_name] : renamed) {
+            type = type == godot_name ? String(mojo_name) : type;
+        }
+        signature += ", " + called + (taken ? "_: " : ": ") + type;
+    }
+    String indent = "    ";
+    for (const String &line : code.split("\n")) {
+        String text = line.strip_edges(true, false);
+        if (!text.is_empty() && text != line) {
+            indent = line.substr(0, line.length() - text.length());
+            break;
+        }
+    }
+    return indent + signature + "):\n" + indent + indent + "pass\n";
+}
+
+int32_t GojoLanguage::find_function(const String &name, const String &code) {
+    Api api;
+    read_api(api, code.utf8().get_data());
+    for (const auto &[type, info] : api.types) {
+        for (const Member &m : info.members) {
+            if (m.kind == Member::Method && name == m.name.c_str()) {
+                return m.line;
+            }
+        }
+    }
+    return -1;
+}
+
+// Godot opens the script before it asks for this, but doesn't say which one it is.
+String GojoLanguage::_make_function(const String &, const String &name, const PackedStringArray &args) const {
+    ScriptEditorBase *page = EditorInterface::get_singleton()->get_script_editor()->get_current_editor();
+    TextEdit *text = page ? Object::cast_to<TextEdit>(page->get_base_editor()) : nullptr;
+    return make_handler(name, args, text ? text->get_text() : String());
+}
+
 void GojoLanguage::_bind_methods() {
+    ClassDB::bind_static_method("GojoLanguage", D_METHOD("make_handler", "name", "args", "code"), &GojoLanguage::make_handler);
+    ClassDB::bind_static_method("GojoLanguage", D_METHOD("find_function", "name", "code"), &GojoLanguage::find_function);
     ClassDB::bind_static_method("GojoLanguage", D_METHOD("fill_template", "text", "file_name", "base"), &GojoLanguage::fill_template);
 }
 
@@ -106,16 +156,22 @@ Dictionary GojoLanguage::_validate(const String &script, const String &path, boo
     return result;
 }
 
-// What scripts can use, read when it is first needed.
+// What scripts can use, read when it is first needed, and the scripts themselves as of the newest build.
 static const Api &script_api() {
-    static const Api api = [] {
+    static Api api = [] {
         Api made;
         const String folder = "res://addons/gojo/mojo/";
-        for (const char *file : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "std_api.txt" }) {
+        for (const char *file : { "godot/generated/classes.mojo", "godot/values.mojo", "godot/host.mojo", "godot/script.mojo", "godot/functions.mojo", "godot/signal.mojo", "std_api.txt" }) {
             read_api(made, FileAccess::get_file_as_string(folder + String(file)).utf8().get_data());
         }
         return made;
     }();
+    static std::string nodes;
+    std::string now = FileAccess::get_file_as_string("res://.godot/gojo/stage/game/nodes.mojo").utf8().get_data();
+    if (now != nodes) {
+        read_nodes(api, now);
+        nodes = std::move(now);
+    }
     return api;
 }
 

@@ -20,6 +20,8 @@ struct Member {
     std::string parameters;                // as written, without self
     std::vector<std::string> type_names;   // T in cast[T: Handle]
     bool is_static = false;
+    bool raises = false;
+    int line = 0;                          // from 1
 };
 
 struct TypeInfo {
@@ -27,6 +29,7 @@ struct TypeInfo {
     std::vector<std::string> bases;
     std::vector<Member> members;
     bool is_trait = false;
+    bool is_script = false;  // from game/nodes.mojo, which has to be imported
 };
 
 struct Api {
@@ -35,8 +38,16 @@ struct Api {
     std::map<std::string, std::vector<std::string>> modules;  // names in std.math and so on; functions end in (
 };
 
+// Splits at commas that aren't inside brackets or quotes.
+std::vector<std::string> split_list(const std::string &text);
+// The type of a parameter or field written as "name: Type = default".
+std::string declared_type(const std::string &text);
+
 // Adds what some code declares: godot/*.mojo, plugin/std_api.txt or a script.
 void read_api(Api &api, const std::string &code);
+
+// Adds the types in game/nodes.mojo, instead of those from before.
+void read_nodes(Api &api, const std::string &code);
 
 struct Completion {
     std::vector<Suggestion> suggestions;

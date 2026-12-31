@@ -23,7 +23,7 @@ std::vector<Diagnostic> parse_diagnostics(const std::string &output, const std::
             std::string full = d.path;
             strip_prefix(d.path, stage_dir + "/");
             strip_prefix(d.path, "./");
-            if (!strip_prefix(d.path, "game/")) {  // Gojo's own code, not a script
+            if (!strip_prefix(d.path, "game/") || d.path == "nodes.mojo") {  // Gojo's own code, not a script
                 d = { "", 0, 0, d.message + " (" + full + ":" + std::to_string(d.line) + ")" };
             }
             found.push_back(d);

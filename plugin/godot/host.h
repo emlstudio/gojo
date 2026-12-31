@@ -28,6 +28,8 @@ public:
     const Description *description() const { return library || described ? &loaded : nullptr; }
     const Library *current_library() const { return library ? &*library : nullptr; }
 
+    // Logs an error, unless this build already caused the same one.
+    void report_once(const godot::String &problem);
     // Logs, once per build, that a script isn't in the loaded library.
     void report_absent(const godot::String &file);
 
@@ -48,7 +50,7 @@ private:
     uint64_t next_check = 0;  // milliseconds
     bool described = false;
     bool reported_missing = false;
-    std::set<godot::String> absent;  // scripts already reported for this build
+    std::set<godot::String> reported;  // for this build
 
     bool load(int64_t number, godot::String &error);
 };

@@ -1,0 +1,8 @@
+[configuration]
+
+entry_symbol = "gojo_plugin_init"
+compatibility_minimum = "4.7"
+
+[libraries]
+
+macos = "res://addons/gojo/bin/libgojo.dylib"

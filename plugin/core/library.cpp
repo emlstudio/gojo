@@ -1,0 +1,53 @@
+#include "library.h"
+
+#include <dlfcn.h>
+#include <utility>
+
+std::optional<Library> Library::open(const std::string &path, uint64_t expected_hash, std::string &error) {
+    Library library;
+    library.handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!library.handle) {
+        error = dlerror();
+        return std::nullopt;
+    }
+#define GOJO_LOAD(result, name, parameters)                                                \
+    library.name = reinterpret_cast<result(*) parameters>(dlsym(library.handle, "gojo_" #name)); \
+    if (!library.name) {                                                                   \
+        error = path + " has no gojo_" #name " function";                                  \
+        return std::nullopt;                                                               \
+    }
+    GOJO_LIBRARY_FUNCTIONS(GOJO_LOAD)
+#undef GOJO_LOAD
+    if (library.api_hash() != expected_hash) {
+        error = path + " was built for a different version of Gojo";
+        return std::nullopt;
+    }
+    return library;
+}
+
+Library::Library(Library &&other) noexcept { swap(other); }
+
+Library &Library::operator=(Library &&other) noexcept {
+    Library taken(std::move(other));
+    swap(taken);
+    return *this;
+}
+
+Library::~Library() {
+    if (handle) {
+        dlclose(handle);
+    }
+}
+
+void Library::swap(Library &other) noexcept {
+    std::swap(handle, other.handle);
+#define GOJO_SWAP(result, name, parameters) std::swap(name, other.name);
+    GOJO_LIBRARY_FUNCTIONS(GOJO_SWAP)
+#undef GOJO_SWAP
+}
+
+std::string Library::description() const {
+    std::string text(size_t(describe(nullptr, 0)), '\0');
+    describe(text.data(), int64_t(text.size()));
+    return text;
+}

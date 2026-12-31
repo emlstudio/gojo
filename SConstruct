@@ -1,0 +1,33 @@
+#!/usr/bin/env python
+import os
+
+core_env = Environment(
+    ENV=os.environ,
+    CXX="clang++",
+    CXXFLAGS=["-std=c++17", "-O1", "-g", "-Wall"],
+    CPPPATH=["plugin/abi", "plugin/core", "thirdparty"],
+)
+
+
+def objects(env, sources, folder):
+    return [env.Object("build/obj/{}/{}".format(folder, os.path.basename(str(f))[:-4]), f) for f in sources]
+
+
+core = objects(core_env, Glob("plugin/core/*.cpp"), "core")
+stubs = core_env.Object("build/obj/describe/host_stubs", "plugin/describe/host_stubs.cpp")
+core_tests = core_env.Program("build/core_tests", core + stubs + objects(core_env, Glob("tests/core/*.cpp"), "tests"))
+describe = core_env.Program("build/gojo_describe", core + stubs + [core_env.Object("build/obj/describe/main", "plugin/describe/main.cpp")])
+
+ARGUMENTS.setdefault("custom_api_file", File("extension_api.json").abspath)
+ARGUMENTS.setdefault("arch", "arm64")
+env = SConscript("godot-cpp/SConstruct").Clone()
+env.Append(CPPPATH=["plugin/abi", "plugin/core", "plugin/godot"])
+sources = [env.SharedObject("build/obj/plugin/" + os.path.basename(str(f))[:-4], f) for f in Glob("plugin/core/*.cpp") + Glob("plugin/godot/*.cpp")]
+addon = "example/addons/gojo"
+library = env.SharedLibrary(addon + "/bin/libgojo.dylib", sources)
+installed = [
+    env.Install(addon, "plugin/gojo.gdextension"),
+    env.Install(addon + "/bin", describe),
+    env.Install(addon + "/mojo/godot", Glob("godot/*.mojo")),
+]
+Default(core_tests, describe, library, installed)

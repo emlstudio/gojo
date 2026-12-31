@@ -1,0 +1,12 @@
+.pixi/*
+!.pixi/config.toml
+.superpowers/
+build/
+*.os
+*.o
+*.dylib
+*.mojoc
+.sconsign.dblite
+__pycache__/
+.godot/
+example/addons/gojo/

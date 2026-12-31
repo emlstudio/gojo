@@ -4,13 +4,14 @@
 set -e
 
 # compile <project>: builds a project's scripts, as the editor does on save
-compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" example/addons/gojo/mojo/godot build/gojo_describe; }
+compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe; }
 
-# project <name>: a copy of the example project for one test, so tests can run side by side
+# project <name>: a copy of tests/project for one test, so tests can run side by side
 project() {
     mkdir -p "build/projects/$1"
-    cp -R example/. "build/projects/$1/"
-    rm -rf "build/projects/$1/.godot"  # builds left by opening the example in the editor
+    cp -R tests/project/. "build/projects/$1/"
+    mkdir -p "build/projects/$1/addons"
+    cp -R build/addon "build/projects/$1/addons/gojo"
     mkdir -p "build/projects/$1/.godot/gojo/build"
     echo "res://addons/gojo/gojo.gdextension" > "build/projects/$1/.godot/extension_list.cfg"
 }
@@ -40,13 +41,20 @@ project attach
 project reload
 project build
 project api
+project spawn
+project threads
+cp tests/fixtures/spawn/scripts/*.mojo build/projects/spawn/scripts/
 cp tests/fixtures/api/scripts/*.mojo build/projects/api/scripts/
 project editor
 rm -rf build/projects/editor/.godot/gojo
 cp -R tests/fixtures/editor_driver/addons/editor_driver build/projects/editor/addons/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/editor_driver/plugin.cfg")\n' >> build/projects/editor/project.godot
+compile build/projects/threads & pids="$pids $!"
 compile build/projects/attach & pids="$pids $!"
 compile build/projects/api & pids="$pids $!"
+mkdir -p build/fixtures/example
+cp -R example/scripts build/fixtures/example/
+compile build/fixtures/example & pids="$pids $!"
 for name in player_v1 player_v2 reload/a reload/b reload/renamed reload/gone; do
     cp -R "tests/fixtures/$name" build/fixtures/
     compile "build/fixtures/$(basename $name)" & pids="$pids $!"
@@ -68,7 +76,7 @@ godot_test() { python3 tests/godot/run.py 60 "build/projects/$1" --script "res:/
 godot_test reload & reload=$!  # long, but mostly waiting
 build/core_tests -ns & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"
-for name in attach api build; do
+for name in attach api build spawn threads; do
     godot_test $name & pids="$pids $!"
 done
 python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"

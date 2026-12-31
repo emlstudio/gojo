@@ -31,7 +31,8 @@ struct Player(Script):
 
 - One `Script` struct per file. Files without one are ordinary modules.
 - The type of `node` says which nodes the script can be attached to.
-- `ready` and `process` are optional.
+- `ready` and `process` are optional. Call Godot from them, not from `__init__`, which also runs
+  outside the game to find the fields' defaults.
 - Fields of type `Bool`, `Int`, `Float64`, `String` and `Vector2` appear in the Inspector.
 - Scripts import each other from the package `game`: `from game.scripts.player import Player`.
 - File and folder names must be valid Mojo names: `sea_gull.mojo`, not `sea-gull.mojo`.
@@ -50,6 +51,8 @@ if Input.is_action_pressed("jump"): ...
 Objects are held by ID, not by address. Calling one that has been freed logs an error and returns a
 default value, and `is_valid()` tells you beforehand. Reference-counted objects are released when
 the last handle goes away. `free()` on a node takes effect at the end of the frame.
+
+`Basis` gives its axes as `basis.x()`, `basis.y()` and `basis.z()`.
 
 A few names differ from Godot's: methods that clash with Mojo keywords or with a handle's own
 methods end in an underscore (`Tween.is_valid_`), and Godot's `Script` class is `GodotScript`.
@@ -81,7 +84,8 @@ somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 - No signals declared in Mojo, no `@tool` scripts, and only `ready` and `process` are called.
 - 1,386 of Godot's 14,863 methods are missing, because they use `Variant`, `Array`, `Dictionary`,
   packed arrays, `Callable` or `Signal`, or take a variable number of arguments.
-- Call Godot from the main thread only.
+- Call Godot from the main thread only. Nodes with scripts may be made on other threads; the script
+  starts when the node enters the scene.
 - Unsafe Mojo code can still crash the game. It can't crash the editor, which never loads scripts.
 
 ## Working on Gojo

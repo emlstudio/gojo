@@ -24,7 +24,7 @@ ARGUMENTS.setdefault("arch", "arm64")
 env = SConscript("godot-cpp/SConstruct").Clone()
 env.Append(CPPPATH=["plugin/abi", "plugin/core", "plugin/generated", "plugin/godot"], CXXFLAGS=["-fexceptions"])
 sources = [env.SharedObject("build/obj/plugin/" + os.path.basename(str(f))[:-4], f) for f in Glob("plugin/core/*.cpp") + Glob("plugin/godot/*.cpp")]
-addon = "example/addons/gojo"
+addon = "build/addon"
 library = env.SharedLibrary(addon + "/bin/libgojo.dylib", sources)
 installed = [
     env.Install(addon, "plugin/gojo.gdextension"),
@@ -33,3 +33,7 @@ installed = [
     env.Install(addon + "/mojo/godot/generated", Glob("godot/generated/*.mojo")),
 ]
 Default(core_tests, describe, tool, library, installed)
+env.Alias("example", [env.Install("example/addons/gojo", "plugin/gojo.gdextension"),
+                      env.Install("example/addons/gojo/bin", [library, describe]),
+                      env.Install("example/addons/gojo/mojo/godot", Glob("godot/*.mojo")),
+                      env.Install("example/addons/gojo/mojo/godot/generated", Glob("godot/generated/*.mojo"))])

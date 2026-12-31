@@ -5,7 +5,9 @@
 #include "script.h"
 #include "stage.h"
 
+#include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
 
@@ -44,8 +46,19 @@ PackedStringArray GojoLanguage::_get_recognized_extensions() const { return stri
 Ref<Script> GojoLanguage::_make_template(const String &text, const String &class_name, const String &base) const {
     Ref<GojoScript> script;
     script.instantiate();
-    script->_set_source_code(text.replace("_CLASS_", class_name.to_pascal_case()).replace("_BASE_", base));
+    script->_set_source_code(fill_template(text, class_name, base));
     return script;
+}
+
+String GojoLanguage::fill_template(const String &text, const String &file_name, const String &base) {
+    String name = file_name.to_pascal_case();
+    // `from godot import *` brings in these names, so a script needs another one.
+    bool taken = name == base || name == "Script" || name == "Handle" || ClassDBSingleton::get_singleton()->class_exists(name);
+    return text.replace("_CLASS_", taken ? name + "Script" : name).replace("_BASE_", base);
+}
+
+void GojoLanguage::_bind_methods() {
+    ClassDB::bind_static_method("GojoLanguage", D_METHOD("fill_template", "text", "file_name", "base"), &GojoLanguage::fill_template);
 }
 
 TypedArray<Dictionary> GojoLanguage::_get_built_in_templates(const StringName &object) const {

@@ -2,9 +2,11 @@
 #include "description.h"
 #include "library.h"
 
+#include <mutex>
 #include <optional>
 #include <set>
 #include <unordered_set>
+#include <vector>
 
 namespace gojo {
 
@@ -29,12 +31,17 @@ public:
     // Logs, once per build, that a script isn't in the loaded library.
     void report_absent(const godot::String &file);
 
-    void add(GojoInstance *instance) { instances.insert(instance); }
-    void remove(GojoInstance *instance) { instances.erase(instance); }
+    // Nodes with scripts may be made and freed on any thread.
+    void add(GojoInstance *instance);
+    void remove(GojoInstance *instance);
 
 private:
     std::optional<Library> library;
     Description loaded;
+    bool has(GojoInstance *instance);
+    std::vector<GojoInstance *> all_instances();
+
+    std::mutex lock;  // for instances
     std::unordered_set<GojoInstance *> instances;
     int64_t build = 0;       // loaded build, or 0
     int64_t bad_build = 0;   // a build that didn't load, so it is reported once

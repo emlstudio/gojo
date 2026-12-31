@@ -151,7 +151,7 @@ struct Color(Defaultable, ImplicitlyCopyable, Movable):
         self.r = 0
         self.g = 0
         self.b = 0
-        self.a = 0
+        self.a = 1
 
     def __init__(out self, r: Real, g: Real, b: Real, a: Real):
         self.r = r.value
@@ -170,7 +170,7 @@ struct Quaternion(Defaultable, ImplicitlyCopyable, Movable):
         self.x = 0
         self.y = 0
         self.z = 0
-        self.w = 0
+        self.w = 1
 
     def __init__(out self, x: Real, y: Real, z: Real, w: Real):
         self.x = x.value
@@ -211,8 +211,8 @@ struct Transform2D(Defaultable, ImplicitlyCopyable, Movable):
     var origin: Vector2
 
     def __init__(out self):
-        self.x = Vector2()
-        self.y = Vector2()
+        self.x = Vector2(1, 0)
+        self.y = Vector2(0, 1)
         self.origin = Vector2()
 
     def __init__(out self, x: Vector2, y: Vector2, origin: Vector2):
@@ -248,19 +248,30 @@ struct AABB(Defaultable, ImplicitlyCopyable, Movable):
 
 
 struct Basis(Defaultable, ImplicitlyCopyable, Movable):
-    var x: Vector3
-    var y: Vector3
-    var z: Vector3
+    """A 3D rotation and scale. Godot keeps it as rows; x(), y() and z() are the axes,
+    which are its columns, as in Godot's documentation."""
+
+    var row0: Vector3
+    var row1: Vector3
+    var row2: Vector3
 
     def __init__(out self):
-        self.x = Vector3()
-        self.y = Vector3()
-        self.z = Vector3()
+        self = Self(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
 
     def __init__(out self, x: Vector3, y: Vector3, z: Vector3):
-        self.x = x
-        self.y = y
-        self.z = z
+        """From its three axes."""
+        self.row0 = Vector3(x.x, y.x, z.x)
+        self.row1 = Vector3(x.y, y.y, z.y)
+        self.row2 = Vector3(x.z, y.z, z.z)
+
+    def x(self) -> Vector3:
+        return Vector3(self.row0.x, self.row1.x, self.row2.x)
+
+    def y(self) -> Vector3:
+        return Vector3(self.row0.y, self.row1.y, self.row2.y)
+
+    def z(self) -> Vector3:
+        return Vector3(self.row0.z, self.row1.z, self.row2.z)
 
 
 struct Transform3D(Defaultable, ImplicitlyCopyable, Movable):
@@ -283,10 +294,10 @@ struct Projection(Defaultable, ImplicitlyCopyable, Movable):
     var w: Vector4
 
     def __init__(out self):
-        self.x = Vector4()
-        self.y = Vector4()
-        self.z = Vector4()
-        self.w = Vector4()
+        self.x = Vector4(1, 0, 0, 0)
+        self.y = Vector4(0, 1, 0, 0)
+        self.z = Vector4(0, 0, 1, 0)
+        self.w = Vector4(0, 0, 0, 1)
 
     def __init__(out self, x: Vector4, y: Vector4, z: Vector4, w: Vector4):
         self.x = x

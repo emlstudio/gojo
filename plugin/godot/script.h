@@ -18,9 +18,6 @@ public:
     // Where the script is now, relative to res://.
     godot::String file() const { return get_path().is_empty() ? loaded_from : get_path().trim_prefix("res://"); }
 
-    GojoScript() { all.insert(this); }
-    ~GojoScript() { all.erase(this); }
-
     // Shows every script's fields as they are in the newest build. For the editor.
     static void refresh_all();
 
@@ -28,7 +25,7 @@ public:
     const ScriptInfo *info() const;
 
     bool _editor_can_reload_from_file() override { return true; }
-    void _placeholder_erased(void *placeholder) override { placeholders.erase(placeholder); }
+    void _placeholder_erased(void *placeholder) override;
     bool _can_instantiate() const override;
     godot::Ref<godot::Script> _get_base_script() const override { return {}; }
     godot::StringName _get_global_name() const override { return {}; }
@@ -71,7 +68,6 @@ protected:
 private:
     void update(void *placeholder) const;
 
-    static std::unordered_set<GojoScript *> all;
     mutable std::unordered_set<void *> placeholders;  // this script on nodes in the editor
     godot::String source;
 };

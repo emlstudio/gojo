@@ -6,10 +6,12 @@ platforms = ["osx-arm64"]
 version = "0.1.0"
 
 [tasks]
-build = "scons -Q -j10"
+build = "scons -Q -j10 . example"
+# For the tests: leaves the add-on in example/ alone, which may be open in the editor.
+compile = "scons -Q -j10"
 # Builds compile only the parts of the API that scripts use, so check here that all of it compiles.
 bindings = "python3 tools/gen_api.py && mojo precompile godot -o build/godot_full.mojoc"
-test = { cmd = "sh tests/run.sh", depends-on = ["build"] }
+test = { cmd = "sh tests/run.sh", depends-on = ["compile"] }
 
 [dependencies]
 mojo = "==1.3.0"

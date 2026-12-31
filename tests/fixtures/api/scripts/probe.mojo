@@ -1,3 +1,5 @@
+from std.math import inf
+
 from godot import *
 
 
@@ -11,6 +13,9 @@ struct Probe(Script):
     var refs_before: Int
     var refs_after: Int
     var path: String
+    var nearest: Float64
+    var bounds: Vector2
+    var odd: String
     var _kid: Node2D
     var _frames: Int
 
@@ -24,6 +29,9 @@ struct Probe(Script):
         self.refs_before = 0
         self.refs_after = 0
         self.path = ""
+        self.nearest = inf[DType.float64]()
+        self.bounds = Vector2(-inf[DType.float64](), 1)
+        self.odd = "bell \x07 end"
         self._kid = Node2D()
         self._frames = 0
 

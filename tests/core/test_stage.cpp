@@ -36,6 +36,19 @@ TEST_CASE("a script without a node field is refused on its struct's line") {
     CHECK(s.errors[0].message == "a Script needs a node field, such as `var node: Node2D`");
 }
 
+TEST_CASE("a script named like its own node type is refused, because Mojo can't tell them apart") {
+    Stage s = make_stage({ { "label.mojo", "from godot import *\nstruct Label(Script):\n    var node: Label\n" } });
+    REQUIRE(s.errors.size() == 1);
+    CHECK(s.errors[0].line == 2);
+    CHECK(s.errors[0].message == "a Script can't have the same name as its node's type; rename it, for example to LabelScript");
+}
+
+TEST_CASE("a folder's own __init__.mojo is kept") {
+    Stage s = make_stage({ { "util/__init__.mojo", "comptime top_speed = 9\n" }, { "util/a.mojo", "" }, { "__init__.mojo", "comptime x = 1\n" } });
+    CHECK(s.files["game/util/__init__.mojo"] == "comptime top_speed = 9\n");
+    CHECK(s.files["game/__init__.mojo"] == "comptime x = 1\n");
+}
+
 TEST_CASE("names Mojo can't import are refused, and other scripts still staged") {
     for (const char *bad : { "my-player.mojo", "sea level/a.mojo", "2d.mojo", "struct.mojo" }) {
         Stage s = make_stage({ { bad, PLAYER }, { "scripts/player.mojo", PLAYER } });

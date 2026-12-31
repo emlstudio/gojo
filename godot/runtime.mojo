@@ -1,5 +1,6 @@
 # What a script library's entry file calls. Everything unsafe on the Mojo side is
 # here: instances cross the C interface as addresses.
+from std.math import isfinite, isnan
 from std.memory import Layout, Pointer, alloc, dealloc
 from std.reflection import reflect
 
@@ -122,9 +123,20 @@ def quoted(text: String) -> String:
             out += "\\r"
         elif c == "\t":
             out += "\\t"
+        elif c.as_bytes()[0] < 32:
+            var digits = "0123456789abcdef"
+            var code = Int(c.as_bytes()[0])
+            out += "\\u00" + ("1" if code >= 16 else "0") + String(digits[byte=code % 16])
         else:
             out += String(c)
     return out + '"'
+
+
+def number(value: Float64) -> String:
+    """The number for JSON, which has no infinity: those go as text, and the plugin converts them back."""
+    if isfinite(value):
+        return String(value)
+    return '"nan"' if isnan(value) else '"inf"' if value > 0 else '"-inf"'
 
 
 def describe[T: Script](path: String) -> String:
@@ -145,12 +157,12 @@ def describe[T: Script](path: String) -> String:
             elif type == TYPE_INT:
                 default = String(field_at[F=Int](f)[])
             elif type == TYPE_FLOAT:
-                default = String(field_at[F=Float64](f)[])
+                default = number(field_at[F=Float64](f)[])
             elif type == TYPE_STRING:
                 default = quoted(field_at[F=String](f)[])
             else:
                 var v = field_at[F=Vector2](f)[]
-                default = String("[", v.x, ", ", v.y, "]")
+                default = String("[", number(Float64(v.x)), ", ", number(Float64(v.y)), "]")
             var hidden = "true" if String(field_name).startswith("_") else "false"
             if fields.byte_length() > 0:
                 fields += ", "

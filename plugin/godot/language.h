@@ -78,8 +78,11 @@ public:
     bool _handles_global_class_type(const Str &type) const override { return false; }
     Dict _get_global_class_name(const Str &path) const override { return {}; }
 
+    // A template's text with its struct and node type filled in.
+    static Str fill_template(const Str &text, const Str &file_name, const Str &base);
+
 protected:
-    static void _bind_methods() {}
+    static void _bind_methods();
 };
 
 }  // namespace gojo

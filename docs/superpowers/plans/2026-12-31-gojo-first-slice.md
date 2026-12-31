@@ -34,7 +34,7 @@ Execution: native, in one session. Tick each step as soon as its result is check
 - [ ] **Section C: Full Godot API and finish**
   - [x] Task 6: Generated Godot API (build-time gate)
   - [ ] Task 7: The whole slice, end to end (only Eric's walk-through is left)
-  - [ ] Review, fix, commit
+  - [x] Review, fix, commit
 
 ## Global Constraints
 
@@ -146,7 +146,7 @@ trait Script(Defaultable, Movable, Deinitable):
 ### Task 2: Mojo as a Godot script language
 
 **Files:**
-- Create: `plugin/godot/{register,language,script,instance,resource_format,host}.{h,cpp}`, `plugin/core/description.{h,cpp}`, `example/project.godot`, `example/scripts/player.mojo`, `example/main.tscn`, `example/tests/attach.gd`, `tests/godot/run.py`
+- Create: `plugin/godot/{register,language,script,instance,resource_format,host}.{h,cpp}`, `plugin/core/description.{h,cpp}`, `example/project.godot`, `example/scripts/player.mojo`, `example/main.tscn`, `tests/project/tests/attach.gd`, `tests/godot/run.py`
 - Modify: `SConstruct`, `godot/host.mojo`
 
 **Interfaces:**
@@ -171,7 +171,7 @@ trait Script(Defaultable, Movable, Deinitable):
 
 **Files:**
 - Modify: `plugin/godot/{language,instance,host}.cpp`
-- Create: `example/tests/reload.gd`, `tests/fixtures/reload/` (script variants, prebuilt by the test runner)
+- Create: `tests/project/tests/reload.gd`, `tests/fixtures/reload/` (script variants, prebuilt by the test runner)
 
 **Interfaces:**
 - Consumes: `ScriptHost`, `Library`.
@@ -193,7 +193,7 @@ Order for a swap: open the new library and check its hash; copy every supported 
 ### Task 4: Build on save
 
 **Files:**
-- Create: `plugin/core/{stage,diagnostics}.{h,cpp}`, `plugin/godot/builder.{h,cpp}`, `tests/core/{test_stage,test_diagnostics}.cpp`, `example/tests/build.gd`
+- Create: `plugin/core/{stage,diagnostics}.{h,cpp}`, `plugin/godot/builder.{h,cpp}`, `tests/core/{test_stage,test_diagnostics}.cpp`, `tests/project/tests/build.gd`
 
 **Interfaces — Produces:**
 
@@ -234,7 +234,7 @@ Mojo is found through the project setting `gojo/toolchain/mojo_path`, or else `.
 ### Task 5: Editor integration
 
 **Files:**
-- Create: `plugin/godot/editor_plugin.{h,cpp}`, `example/tests/editor.gd`
+- Create: `plugin/godot/editor_plugin.{h,cpp}`, `tests/project/tests/editor.gd`
 - Modify: `plugin/godot/{language,script,register}.cpp`
 
 **Interfaces:**
@@ -256,7 +256,7 @@ In the editor, instances are placeholders filled from `game_<N>.json`. After eac
 ### Task 6: Generated Godot API — build-time GATE
 
 **Files:**
-- Create: `tools/gen_api.py`, `tests/tools/test_gen_api.py`, `tests/tools/api_sample.json`, `tests/mojo/api.mojo`, `example/tests/api.gd`
+- Create: `tools/gen_api.py`, `tests/tools/test_gen_api.py`, `tests/tools/api_sample.json`, `tests/mojo/api.mojo`, `tests/project/tests/api.gd`
 - Modify: `godot/__init__.mojo`, `plugin/godot/host.cpp`, `pixi.toml` (task `bindings`)
 
 **Interfaces:**
@@ -286,7 +286,7 @@ The plugin converts strings and object IDs using argument types in `methods.inc`
 ### Task 7: The whole slice, end to end
 
 **Files:**
-- Create: `README.md`, `example/tests/slice_game.gd`, `tests/godot/slice.py`
+- Create: `README.md`, `tests/project/tests/slice_game.gd`, `tests/godot/slice.py`
 - Modify: `example/scripts/player.mojo` (the spec's sample script)
 
 - [x] **Step 1:** Write `slice.py`: a headless editor and a headless game run on the same temporary project copy. It edits `player.mojo`, and the game prints a timestamp when the new behaviour starts. Assert:

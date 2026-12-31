@@ -73,7 +73,7 @@ std::string script_template(const std::string &class_name, const std::string &ba
 Stage make_stage(const std::vector<ScriptSource> &sources) {
     static const std::regex declaration(R"((^|\n)struct\s+(\w+)\s*\(([^)]*)\))");
     static const std::regex is_script(R"(\bScript\b)");
-    static const std::regex node_field(R"((^|\n)[ \t]+var\s+node\s*:)");
+    static const std::regex node_field(R"((^|\n)[ \t]+var\s+node\s*:\s*(\w*))");
     std::vector<ScriptSource> sorted = sources;
     std::sort(sorted.begin(), sorted.end(), [](auto &a, auto &b) { return a.path < b.path; });
 
@@ -86,7 +86,7 @@ Stage make_stage(const std::vector<ScriptSource> &sources) {
             continue;
         }
         for (size_t slash = source.path.find('/'); slash != std::string::npos; slash = source.path.find('/', slash + 1)) {
-            stage.files["game/" + source.path.substr(0, slash) + "/__init__.mojo"] = "";
+            stage.files.emplace("game/" + source.path.substr(0, slash) + "/__init__.mojo", "");
         }
         stage.files["game/" + source.path] = source.text;
 
@@ -96,14 +96,20 @@ Stage make_stage(const std::vector<ScriptSource> &sources) {
                 continue;
             }
             int line = line_at(source.text, size_t(m->position(2)));
+            std::string name = (*m)[2];
+            std::smatch node;
+            bool has_node = std::regex_search(source.text, node, node_field);
             if (++found > 1) {
                 stage.errors.push_back({ source.path, line, 1, "only one Script per file" });
                 stage.usable = false;
-            } else if (!std::regex_search(source.text, node_field)) {
+            } else if (!has_node) {
                 stage.errors.push_back({ source.path, line, 1, "a Script needs a node field, such as `var node: Node2D`" });
                 stage.usable = false;
+            } else if (node[2] == name) {
+                stage.errors.push_back({ source.path, line, 1, "a Script can't have the same name as its node's type; rename it, for example to " + name + "Script" });
+                stage.usable = false;
             } else {
-                scripts.push_back({ source.path, (*m)[2] });
+                scripts.push_back({ source.path, name });
             }
         }
     }

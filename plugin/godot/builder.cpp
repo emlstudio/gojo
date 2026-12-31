@@ -40,6 +40,14 @@ static std::string find_mojo() {
     }
 }
 
+// The compiler and when it was installed, to notice when either changes.
+static std::string find_compiler() {
+    std::string path = find_mojo();
+    std::error_code missing;
+    auto time = fs::last_write_time(path, missing);
+    return path + " " + (missing ? "missing" : std::to_string((long long)(time.time_since_epoch().count())));
+}
+
 GojoBuilder::Files GojoBuilder::scan() const {
     Files files;
     fs::path project = global_path("res://");
@@ -56,6 +64,7 @@ GojoBuilder::Files GojoBuilder::scan() const {
 
 void GojoBuilder::start(const Files &files) {
     built = files;
+    built_with = find_compiler();
     any_build = true;
     BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo") };
     running = std::async(std::launch::async, [setup, project = global_path("res://")] { return build_scripts(setup, read_sources(project)); });
@@ -63,6 +72,11 @@ void GojoBuilder::start(const Files &files) {
 
 void GojoBuilder::finish() {
     last = running.get();
+    report();
+    emit_signal("build_finished", last.number != 0);
+}
+
+void GojoBuilder::report() const {
     for (const Diagnostic &d : last.errors) {
         String message = String::utf8(d.message.c_str());
         if (d.path.empty()) {
@@ -72,7 +86,6 @@ void GojoBuilder::finish() {
         String path = "res://" + String::utf8(d.path.c_str());
         _err_print_error("", path.utf8().get_data(), d.line, vformat("%s:%d:%d: %s", path, d.line, d.column, message));
     }
-    emit_signal("build_finished", last.number != 0);
 }
 
 void GojoBuilder::poll() {
@@ -88,7 +101,7 @@ void GojoBuilder::poll() {
     }
     next_scan = now + 250;
     Files files = scan();
-    if (any_build && files == built) {
+    if (any_build && files == built && built_with == find_compiler()) {
         waiting_for_missing = false;
         return;
     }
@@ -110,9 +123,16 @@ bool GojoBuilder::build_and_wait() {
         finish();
     }
     Files files = scan();
-    if (!any_build || files != built) {
+    // A failure with no place in a script may have been put right outside the project.
+    bool retry = last.number == 0;
+    for (const Diagnostic &d : last.errors) {
+        retry = retry && d.path.empty();
+    }
+    if (!any_build || files != built || built_with != find_compiler() || retry) {
         start(files);
         finish();
+    } else if (last.number == 0) {
+        report();  // so that Play says why it does nothing
     }
     return last.number != 0;
 }

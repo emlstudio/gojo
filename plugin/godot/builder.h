@@ -30,9 +30,11 @@ private:
     Files scan() const;
     void start(const Files &files);
     void finish();
+    void report() const;
 
     std::future<BuildResult> running;
-    Files built;           // what the last or running build was made from
+    Files built;             // what the last or running build was made from
+    std::string built_with;  // and the compiler it used, as in find_compiler
     BuildResult last;
     bool any_build = false;
     uint64_t next_scan = 0;  // milliseconds

@@ -7,6 +7,9 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/godot.hpp>
 
+#include <mutex>
+#include <vector>
+
 using namespace godot;
 
 namespace gojo {
@@ -26,17 +29,40 @@ StringName GojoScript::_get_instance_base_type() const {
 
 void *GojoScript::_instance_create(Object *object) const { return GojoInstance::create(const_cast<GojoScript *>(this), object); }
 
-std::unordered_set<GojoScript *> GojoScript::all;
+// Scripts that have placeholders, which keep them alive. Godot may load scripts and scenes on
+// several threads, so this and every script's own set are only touched with the lock held.
+static std::mutex shown_lock;
+static std::unordered_set<GojoScript *> shown;
 
 void GojoScript::refresh_all() {
-    for (GojoScript *script : all) {
+    std::vector<Ref<GojoScript>> scripts;
+    {
+        std::lock_guard<std::mutex> guard(shown_lock);
+        for (GojoScript *script : shown) {
+            scripts.push_back(Ref<GojoScript>(script));
+        }
+    }
+    for (const Ref<GojoScript> &script : scripts) {
         script->_update_exports();
     }
 }
 
 void GojoScript::_update_exports() {
-    for (void *placeholder : placeholders) {
+    std::unordered_set<void *> now;
+    {
+        std::lock_guard<std::mutex> guard(shown_lock);
+        now = placeholders;
+    }
+    for (void *placeholder : now) {
         update(placeholder);
+    }
+}
+
+void GojoScript::_placeholder_erased(void *placeholder) {
+    std::lock_guard<std::mutex> guard(shown_lock);
+    placeholders.erase(placeholder);
+    if (placeholders.empty()) {
+        shown.erase(this);
     }
 }
 
@@ -55,7 +81,11 @@ void GojoScript::update(void *placeholder) const {
 
 void *GojoScript::_placeholder_instance_create(Object *object) const {
     void *placeholder = gdextension_interface::placeholder_script_instance_create(GojoLanguage::get()->_owner, _owner, object->_owner);
-    placeholders.insert(placeholder);
+    {
+        std::lock_guard<std::mutex> guard(shown_lock);
+        placeholders.insert(placeholder);
+        shown.insert(const_cast<GojoScript *>(this));
+    }
     update(placeholder);
     return placeholder;
 }

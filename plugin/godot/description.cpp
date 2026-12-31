@@ -4,6 +4,8 @@
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/json.hpp>
 
+#include <cmath>
+
 using namespace godot;
 
 namespace gojo {
@@ -30,6 +32,15 @@ const ScriptInfo *Description::find(const String &path) const {
     return nullptr;
 }
 
+// gojo_describe writes numbers that JSON can't hold as text.
+static double number(const Variant &value) {
+    if (value.get_type() != Variant::STRING) {
+        return value;
+    }
+    String text = value;
+    return text == "inf" ? INFINITY : text == "-inf" ? -INFINITY : NAN;
+}
+
 bool Description::load(const String &file, String &error) {
     if (!FileAccess::file_exists(file)) {
         error = "can't find " + file;
@@ -52,7 +63,9 @@ bool Description::load(const String &file, String &error) {
             Variant value = f["default"];
             if (type == Variant::VECTOR2) {
                 Array xy = value;
-                value = Vector2(xy[0], xy[1]);
+                value = Vector2(number(xy[0]), number(xy[1]));
+            } else if (type == Variant::FLOAT) {
+                value = number(value);
             }
             script.fields.push_back({ int(f["index"]), StringName(String(f["name"])), type, converted(value, type), bool(f["hidden"]) });
         }

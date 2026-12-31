@@ -5,6 +5,7 @@
 
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/godot.hpp>
 
@@ -123,14 +124,22 @@ static bool fits(const ScriptInfo *info, Object *owner) {
 }
 
 void *GojoInstance::create(const Ref<GojoScript> &script, Object *owner) {
-    ScriptHost *host = ScriptHost::get();
-    host->load_current();
-    const ScriptInfo *info = script->info();
-    if (info && !fits(info, owner)) {
-        return nullptr;
-    }
     auto *instance = new GojoInstance{ owner, script };
-    instance->start();
+    OS *os = OS::get_singleton();
+    instance->on_main_thread = os->get_thread_caller_id() == os->get_main_thread_id();
+    ScriptHost *host = ScriptHost::get();
+    if (instance->on_main_thread) {  // otherwise it starts when the node enters the scene
+        host->load_current();
+        const ScriptInfo *info = script->info();
+        if (info && !fits(info, owner)) {
+            delete instance;
+            return nullptr;
+        }
+        // Like Godot's own languages: a script given to a node that is already in the scene gets no ready.
+        Node *node = Object::cast_to<Node>(owner);
+        instance->readied = info && node && node->is_node_ready();
+        instance->start();
+    }
     host->add(instance);
     static const GDExtensionScriptInstanceInfo3 functions = instance_info();
     return gdextension_interface::script_instance_create3(&functions, instance);
@@ -166,10 +175,12 @@ void GojoInstance::start() {
         }
     }
     kept.clear();
+}
+
+void GojoInstance::catch_up() {
     Node *node = Object::cast_to<Node>(owner);
-    if (!readied && node && node->is_node_ready()) {  // it wasn't running when Godot called _ready
-        readied = true;
-        ScriptHost::get()->current_library()->ready(info->index, data);
+    if (data && !readied && node && node->is_node_ready()) {
+        run(true, 0);
     }
 }
 
@@ -239,9 +250,26 @@ void GojoInstance::call(const StringName &method, const Variant **args, int64_t 
         error.error = GDEXTENSION_CALL_ERROR_INVALID_METHOD;
         return;
     }
-    if (!data) {
+    bool ready = method == StringName("_ready");
+    if (!ready && count != 1) {
+        error.error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS;
+        error.expected = 1;
         return;
     }
+    if (ready && !on_main_thread) {
+        bool loaded = ScriptHost::get()->load_current();  // which starts only the scripts marked as on this thread
+        on_main_thread = true;
+        if (loaded) {
+            start();
+        }
+    }
+    if (data) {
+        run(ready, ready ? 0.0 : double(*args[0]));
+    }
+}
+
+// The script may free or replace itself while it runs, so nothing here is touched afterwards if it did.
+void GojoInstance::run(bool ready, double delta) {
     const Library *library = ScriptHost::get()->current_library();
     int32_t index = info->index;
     void *object = data;
@@ -250,14 +278,11 @@ void GojoInstance::call(const StringName &method, const Variant **args, int64_t 
     if (!outer) {
         deleted = &gone;
     }
-    if (method == StringName("_ready")) {
+    if (ready) {
         readied = true;
         library->ready(index, object);
-    } else if (count == 1) {
-        library->process(index, object, *args[0]);
     } else {
-        error.error = GDEXTENSION_CALL_ERROR_TOO_FEW_ARGUMENTS;
-        error.expected = 1;
+        library->process(index, object, delta);
     }
     if (gone) {
         library->destroy(index, object);

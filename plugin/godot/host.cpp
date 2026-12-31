@@ -40,7 +40,7 @@ bool ScriptHost::load(int64_t number, String &error) {
         return false;
     }
     // Every value must leave the old library, and be destroyed by it, before it closes.
-    for (GojoInstance *instance : instances) {
+    for (GojoInstance *instance : all_instances()) {
         instance->stop();
     }
     std::optional<Library> old = std::move(library);
@@ -48,10 +48,39 @@ bool ScriptHost::load(int64_t number, String &error) {
     loaded = std::move(next_description);
     build = number;
     absent.clear();
-    for (GojoInstance *instance : instances) {
-        instance->start();
+    // From here on script code runs, and it may add and free nodes with scripts.
+    std::vector<GojoInstance *> waiting = all_instances();
+    for (GojoInstance *instance : waiting) {
+        if (has(instance) && instance->on_main_thread) {
+            instance->start();
+        }
+    }
+    for (GojoInstance *instance : waiting) {
+        if (has(instance)) {
+            instance->catch_up();
+        }
     }
     return true;
+}
+
+void ScriptHost::add(GojoInstance *instance) {
+    std::lock_guard<std::mutex> guard(lock);
+    instances.insert(instance);
+}
+
+void ScriptHost::remove(GojoInstance *instance) {
+    std::lock_guard<std::mutex> guard(lock);
+    instances.erase(instance);
+}
+
+bool ScriptHost::has(GojoInstance *instance) {
+    std::lock_guard<std::mutex> guard(lock);
+    return instances.count(instance) != 0;
+}
+
+std::vector<GojoInstance *> ScriptHost::all_instances() {
+    std::lock_guard<std::mutex> guard(lock);
+    return { instances.begin(), instances.end() };
 }
 
 bool ScriptHost::load_description() {
@@ -90,7 +119,7 @@ void ScriptHost::report_absent(const String &file) {
 
 void ScriptHost::poll() {
     uint64_t now = Time::get_singleton()->get_ticks_msec();
-    if (instances.empty() || now < next_check) {
+    if (now < next_check || all_instances().empty()) {
         return;
     }
     next_check = now + 100;

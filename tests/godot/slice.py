@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-GODOT = "/Applications/Godot.app/Contents/MacOS/Godot"
+GODOT = os.environ.get("GODOT", "/Applications/Godot.app/Contents/MacOS/Godot" if sys.platform == "darwin" else "godot")
 project = sys.argv[1]
 script = os.path.join(project, "scripts/player.mojo")
 current = os.path.join(project, ".godot/gojo/build/current")

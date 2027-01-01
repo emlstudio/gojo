@@ -143,7 +143,10 @@ func run() -> void:
 	check(GojoLanguage.find_function("process", good.replace("def process", "def other")) == -1, "if there is one")
 
 	var output := []
-	OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)
+	if OS.get_name() == "macOS":
+		OS.execute("/usr/sbin/lsof", ["-a", "-p", str(OS.get_process_id()), "-d", "txt"], output)
+	else:
+		OS.execute("cat", ["/proc/%d/maps" % OS.get_process_id()], output)
 	check("libgojo" in output[0] and not ".godot/gojo/build" in output[0], "the editor never loads a script library")
 	await indents()
 	print("TEST DONE")

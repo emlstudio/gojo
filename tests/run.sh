@@ -2,9 +2,26 @@
 # Runs every test suite. Run it through `pixi run test`, which builds first.
 # `sh tests/run.sh prepare` only sets up build/projects, for running one test by hand.
 set -e
+[ "$(uname)" = Darwin ] && ending=dylib || ending=so
+
+# take_turn <command>: runs it, but no more than $JOBS at once, for a computer with little memory
+take_turn() {
+    while :; do
+        turn=1
+        while [ $turn -le "${JOBS:-99}" ]; do
+            mkdir "build/turns/$turn" 2> /dev/null && break 2
+            turn=$((turn + 1))
+        done
+        sleep 0.1
+    done
+    result=0
+    "$@" || result=$?
+    rmdir "build/turns/$turn"
+    return $result
+}
 
 # compile <project> [breakpoints]: builds a project's scripts, as the editor does on save
-compile() { build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe $2; }
+compile() { take_turn build/gojo_build "$1" "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe $2; }
 
 # project <name>: a copy of tests/project for one test, so tests can run side by side
 project() {
@@ -32,8 +49,8 @@ play() {
 # about 100 ms the first time it is loaded, and that must not happen in the game.
 install() {
     to="build/projects/reload/.godot/gojo/build/game_$2"
-    cp "build/fixtures/$1/.godot/gojo/build/game_1.dylib" "$to.dylib"
-    build/gojo_describe "$to.dylib" "$to.json" > /dev/null
+    cp "build/fixtures/$1/.godot/gojo/build/game_1.$ending" "$to.$ending"
+    build/gojo_describe "$to.$ending" "$to.json" > /dev/null
 }
 
 # Independent pieces run side by side; `finish` waits for them and fails if any failed.
@@ -46,8 +63,8 @@ finish() {
     return $failed
 }
 
-rm -rf build/fixtures build/projects
-mkdir -p build/fixtures
+rm -rf build/fixtures build/projects build/turns
+mkdir -p build/fixtures build/turns
 project attach
 project reload
 project build
@@ -86,7 +103,7 @@ cp -R tests/fixtures/debug/. build/projects/debug/
 project breakpoints
 cp -R tests/fixtures/debug/scripts tests/fixtures/breakpoints/. build/projects/breakpoints/
 # The game that the editor starts must not open a window. Either of these is enough for that.
-printf '\n[display]\n\ndisplay_server/driver="headless"\ndisplay_server/driver.macos="headless"\n\n[editor]\n\nrun/main_run_args="--headless"\n' >> build/projects/breakpoints/project.godot
+printf '\n[display]\n\ndisplay_server/driver="headless"\ndisplay_server/driver.macos="headless"\ndisplay_server/driver.linuxbsd="headless"\n\n[editor]\n\nrun/main_run_args="--headless"\n' >> build/projects/breakpoints/project.godot
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/breakpoints_driver/plugin.cfg")\n' >> build/projects/breakpoints/project.godot
 project net
 cp -R tests/fixtures/net/. build/projects/net/
@@ -135,7 +152,7 @@ cp build/fixtures/a/scripts/*.mojo build/projects/reload/scripts/
 install a 1; install b 2; install renamed 3; install gone 4
 reload=build/projects/reload/.godot/gojo/build
 cp $reload/game_1.json $reload/game_5.json
-head -c 4096 /dev/urandom > $reload/game_5.dylib
+head -c 4096 /dev/urandom > $reload/game_5.$ending
 printf 1 > $reload/current
 
 # The stale project's script gains fields that its build doesn't have.
@@ -149,26 +166,26 @@ cp -R build/projects/tools build/projects/crashed
 rm -rf build/projects/slice/.godot/gojo
 
 [ "$1" = prepare ] && exit 0
-godot_test() { name=$1; shift; python3 tests/godot/run.py 60 "build/projects/$name" "$@" --script "res://tests/$name.gd"; }
+godot_test() { name=$1; shift; take_turn python3 tests/godot/run.py 60 "build/projects/$name" "$@" --script "res://tests/$name.gd"; }
 godot_test reload & long="$!"  # these are long, but mostly waiting
 godot_test objects & long="$long $!"
-python3 tests/godot/tools.py build/projects/tools build/projects/crashed & long="$long $!"
+take_turn python3 tests/godot/tools.py build/projects/tools build/projects/crashed & long="$long $!"
 godot_test fields & long="$long $!"
-python3 tests/godot/debug.py build/projects/debug & long="$long $!"
-python3 tests/godot/net.py build/projects/net & long="$long $!"
-python3 tests/godot/run.py 60 build/projects/breakpoints --editor & long="$long $!"
-build/core_tests -ns & pids="$pids $!"
-sh tests/tools.sh & pids="$pids $!"
-python3 tests/tools/test_gen_api.py & pids="$pids $!"
+take_turn python3 tests/godot/debug.py build/projects/debug & long="$long $!"
+take_turn python3 tests/godot/net.py build/projects/net & long="$long $!"
+take_turn python3 tests/godot/run.py 60 build/projects/breakpoints --editor & long="$long $!"
+take_turn build/core_tests -ns & pids="$pids $!"
+take_turn sh tests/tools.sh & pids="$pids $!"
+take_turn python3 tests/tools/test_gen_api.py & pids="$pids $!"
 for name in attach api build spawn threads callbacks signals together values mistakes parts vectors maths resources; do
     godot_test $name & pids="$pids $!"
 done
 godot_test pong --fixed-fps 60 & pids="$pids $!"
-python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
-python3 tests/godot/run.py 60 build/projects/stale --editor & pids="$pids $!"
-python3 tests/godot/run.py 60 build/projects/broken --editor & pids="$pids $!"
-python3 tests/godot/run.py 60 build/projects/options --editor & pids="$pids $!"
+take_turn python3 tests/godot/run.py 60 build/projects/editor --editor & pids="$pids $!"
+take_turn python3 tests/godot/run.py 60 build/projects/stale --editor & pids="$pids $!"
+take_turn python3 tests/godot/run.py 60 build/projects/broken --editor & pids="$pids $!"
+take_turn python3 tests/godot/run.py 60 build/projects/options --editor & pids="$pids $!"
 finish || others=failed
 # This one measures time, so it waits for the tests that compile.
-python3 tests/godot/slice.py build/projects/slice & pids="$long $!"
+take_turn python3 tests/godot/slice.py build/projects/slice & pids="$long $!"
 finish && [ -z "$others" ]

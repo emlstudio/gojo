@@ -3,12 +3,13 @@
 The test must print TEST DONE. It announces each error it causes on purpose with
 EXPECT_ERROR <text>; any other error, or a missing one, fails the run.
 """
+import os
 import re
 import subprocess
 import sys
 import threading
 
-GODOT = "/Applications/Godot.app/Contents/MacOS/Godot"
+GODOT = os.environ.get("GODOT", "/Applications/Godot.app/Contents/MacOS/Godot" if sys.platform == "darwin" else "godot")
 
 
 def problems(output, code):

@@ -2,8 +2,10 @@
 
 #include "build.h"
 #include "host.h"
+#include "system.h"
 
 #include <godot_cpp/classes/dir_access.hpp>
+#include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
@@ -16,6 +18,7 @@ static const char *ADDON = "res://addons/gojo/";
 
 static String global_path(const String &path) { return ProjectSettings::get_singleton()->globalize_path(path); }
 
+#ifdef __APPLE__
 // Runs one of Xcode's command line tools. What it printed goes into `output`.
 static bool run(const String &tool, const PackedStringArray &arguments, String &output) {
     Array lines;
@@ -43,6 +46,46 @@ static bool read_library(const String &file, PackedStringArray &needs, PackedStr
     return true;
 }
 
+// Has a library look for others only in its own folder: not where Mojo is on this computer. Also gives their
+// names. Returns what went wrong, or nothing.
+static String look_beside(const String &file, PackedStringArray &needs) {
+    PackedStringArray folders;
+    String output;
+    if (!read_library(file, needs, folders, output)) {
+        return "otool failed: " + output;
+    }
+    PackedStringArray change;
+    for (const String &old : folders) {
+        if (old != "@loader_path") {
+            change.append_array({ "-delete_rpath", old });
+        }
+    }
+    if (!folders.has("@loader_path")) {
+        change.append_array({ "-add_rpath", "@loader_path" });
+    }
+    change.append_array({ "-id", "@rpath/" + file.get_file(), file });
+    if (!run("install_name_tool", change, output)) {
+        return "install_name_tool failed: " + output;
+    }
+    if (!run("codesign", { "--force", "--sign", "-", file }, output)) {
+        return "codesign failed: " + output;
+    }
+    return "";
+}
+#else
+static String look_beside(const String &file, PackedStringArray &needs) {
+    std::vector<std::string> names;
+    std::string error;
+    if (!load_from_own_folder(file.utf8().get_data(), names, error)) {
+        return String::utf8(error.c_str());
+    }
+    for (const std::string &name : names) {
+        needs.push_back(String::utf8(name.c_str()));
+    }
+    return "";
+}
+#endif
+
 String GojoExportPlugin::prepare(const String &folder) {
     String library = ScriptHost::current_file();
     String mojo_libraries = String::utf8(GojoBuilder::find_mojo().c_str()).get_base_dir().path_join("../lib");
@@ -52,16 +95,15 @@ String GojoExportPlugin::prepare(const String &folder) {
         }
     }
     DirAccess::make_dir_recursive_absolute(folder);
-    if (library.is_empty() || DirAccess::copy_absolute(library, folder.path_join("game.dylib")) != OK) {
+    if (library.is_empty() || DirAccess::copy_absolute(library, folder.path_join("game" LIBRARY_ENDING)) != OK) {
         return "can't copy the compiled scripts";
     }
-    String output;
-    PackedStringArray files = { "game.dylib" };
+    PackedStringArray files = { "game" LIBRARY_ENDING };
     for (int64_t i = 0; i < files.size(); i++) {  // which grows as libraries name others
         String file = folder.path_join(files[i]);
-        PackedStringArray needs, folders;
-        if (!read_library(file, needs, folders, output)) {
-            return "otool failed: " + output;
+        PackedStringArray needs;
+        if (String problem = look_beside(file, needs); !problem.is_empty()) {
+            return problem;
         }
         for (const String &needed : needs) {
             if (files.has(needed)) {
@@ -71,23 +113,6 @@ String GojoExportPlugin::prepare(const String &folder) {
                 return vformat("can't find %s, which the scripts need, in %s", needed, mojo_libraries);
             }
             files.push_back(needed);
-        }
-        // They all go in one folder, so that is the only place to look: not where Mojo is on this computer.
-        PackedStringArray change;
-        for (const String &old : folders) {
-            if (old != "@loader_path") {
-                change.append_array({ "-delete_rpath", old });
-            }
-        }
-        if (!folders.has("@loader_path")) {
-            change.append_array({ "-add_rpath", "@loader_path" });
-        }
-        change.append_array({ "-id", "@rpath/" + files[i], file });
-        if (!run("install_name_tool", change, output)) {
-            return "install_name_tool failed: " + output;
-        }
-        if (!run("codesign", { "--force", "--sign", "-", file }, output)) {
-            return "codesign failed: " + output;
         }
     }
     return "";
@@ -109,12 +134,20 @@ void GojoExportPlugin::_export_begin(const PackedStringArray &features, bool, co
     if (list_sources(global_path("res://").utf8().get_data()).empty()) {
         return;
     }
-    if (!features.has("macos")) {
-        stop("Gojo can only export for macOS on Apple Silicon");
+    // Mojo compiles for the computer it runs on.
+#ifdef __APPLE__
+    const char *system = "macos", *resources = "Contents/Resources/licenses";
+#else
+    const char *system = "linux", *resources = "licenses";
+#endif
+    String processor = Engine::get_singleton()->get_architecture_name();
+    bool same = features.has(system);
+    if (same && features.has("macos") && !features.has(processor)) {
+        stop("Gojo can only export for Apple Silicon: set Architecture to universal");
         return;
     }
-    if (!features.has("arm64")) {
-        stop("Gojo can only export for Apple Silicon: set Architecture to universal");
+    if (!same || !features.has(processor)) {
+        stop(vformat("Gojo can only export for the kind of computer that the editor runs on, which is %s %s", system, processor));
         return;
     }
     if (!builder->build_to_export()) {
@@ -130,7 +163,7 @@ void GojoExportPlugin::_export_begin(const PackedStringArray &features, bool, co
         add_shared_object(folder.path_join(file), {}, "");
     }
     for (const char *file : { "GOJO_LICENSE.txt", "MAX_LICENSE.txt", "Third-Party-Notices.txt" }) {
-        add_shared_object(String(ADDON) + "licenses/" + file, {}, "Contents/Resources/licenses");
+        add_shared_object(String(ADDON) + "licenses/" + file, {}, resources);
     }
     add_file("res://.gojo/game.json", FileAccess::get_file_as_bytes(ScriptHost::current_file().get_basename() + ".json"), false);
 }

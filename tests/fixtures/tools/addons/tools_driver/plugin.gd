@@ -2,6 +2,7 @@
 extends EditorPlugin
 # Runs inside a real headless editor, on a scene with a tool script and an ordinary one.
 
+var ENDING := ".dylib" if OS.get_name() == "macOS" else ".so"
 const GRID := "res://scripts/grid.mojo"
 const PAIR := "res://scripts/pair.mojo"
 const PLAIN := "res://scripts/plain.mojo"
@@ -141,7 +142,7 @@ func works() -> void:
 	for i in 50:
 		await swap_to(number, number + i + 4)
 	var after := Performance.get_monitor(Performance.OBJECT_COUNT)  # before any check, as each line in the Output panel is one
-	check(loaded().ends_with("tools_%d.dylib" % (number + 53)), "50 swaps end with the newest: %s" % loaded())
+	check(loaded().ends_with("tools_%d%s" % [number + 53, ENDING]), "50 swaps end with the newest: %s" % loaded())
 	check(after <= objects + 5, "and leave no objects: %d, %d" % [objects, after])
 
 	save(PAIR, pair.replace("(ToolScript)", "(Script)"))
@@ -193,14 +194,14 @@ func stays_off() -> void:
 
 # Makes a copy of a build the newest one, and waits until the editor uses it.
 func swap_to(from: int, to: int) -> void:
-	for file in ["tools_%d.dylib", "tools_%d.json", "game_%d.json"]:
+	for file in ["tools_%d" + ENDING, "tools_%d.json", "game_%d.json"]:
 		DirAccess.copy_absolute(BUILDS + file % from, BUILDS + file % to)
 	write(BUILDS + "current", str(to))
 	await swapped()
 
 
 func swapped() -> void:
-	if not await until(func(): return "tools_%d.dylib" % current() in loaded(), 5.0):
+	if not await until(func(): return "tools_%d%s" % [current(), ENDING] in loaded(), 5.0):
 		check(false, "build %d is loaded" % current())
 
 

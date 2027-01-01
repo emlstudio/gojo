@@ -1,6 +1,8 @@
 #include "doctest.h"
 #include "stage.h"
 
+#include <algorithm>
+
 static const char *PLAYER = "from godot import *\n\n\nstruct Player(Script):\n    var node: Node2D\n";
 static const char *ENEMY = "from godot import *\nstruct Enemy(Movable, Script):\n    var node: Node2D\n";
 

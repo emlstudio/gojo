@@ -1,11 +1,13 @@
 #include "library.h"
 
 #include "crash.h"
+#include "system.h"
 
 #include <dlfcn.h>
 #include <utility>
 
 std::optional<Library> Library::open(const std::string &path, uint64_t expected_hash, std::string &error) {
+    share_functions(reinterpret_cast<const void *>(&run_safely));  // it needs the gojo_host_ functions beside this one
     Library library;
     library.handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!library.handle) {

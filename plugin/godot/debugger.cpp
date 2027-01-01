@@ -2,12 +2,11 @@
 
 #include "gojo_abi.h"
 #include "language.h"
+#include "system.h"
 #include "values.h"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/engine_debugger.hpp>
-
-#include <pthread.h>
 
 #include <cstring>
 #include <deque>
@@ -130,7 +129,7 @@ using namespace gojo;
 
 // Godot's debugger only knows the main thread's methods here.
 GojoHere *gojo_host_enter(const char *path, int64_t path_length, const char *name, int64_t name_length, const void *script) {
-    bool main = pthread_main_np();
+    bool main = on_main_thread();
     EngineDebugger *debugger = main ? EngineDebugger::get_singleton() : nullptr;
     if (main && entered.empty()) {
         debugging = !Engine::get_singleton()->is_editor_hint() && debugger->is_active();
@@ -151,7 +150,7 @@ GojoHere *gojo_host_enter(const char *path, int64_t path_length, const char *nam
 }
 
 void gojo_host_leave(GojoHere *here) {
-    if (!pthread_main_np() || entered.empty() || here != &entered.back()) {
+    if (!on_main_thread() || entered.empty() || here != &entered.back()) {
         return;
     }
     entered.pop_back();
@@ -162,7 +161,7 @@ void gojo_host_leave(GojoHere *here) {
 }
 
 uint8_t gojo_host_line(GojoHere *here) {
-    if (!pthread_main_np() || entered.empty() || here != &entered.back()) {
+    if (!on_main_thread() || entered.empty() || here != &entered.back()) {
         return 0;
     }
     File &file = *entered.back().file;

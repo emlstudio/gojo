@@ -1,5 +1,7 @@
 #include "builder.h"
 
+#include "system.h"
+
 #include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -70,7 +72,7 @@ void GojoBuilder::start(const Files &files, bool for_breakpoints) {
     built_for_breakpoints = for_breakpoints;
     built_with = find_compiler();
     any_build = true;
-    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo"), for_breakpoints, true, exact_rounding() };
+    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/" DESCRIBE_PROGRAM), global_path("res://.godot/gojo"), for_breakpoints, true, exact_rounding() };
     running = std::async(std::launch::async, [setup, project = global_path("res://")] { return build_scripts(setup, read_sources(project)); });
 }
 

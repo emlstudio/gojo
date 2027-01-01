@@ -7,3 +7,7 @@ compatibility_minimum = "4.7"
 
 macos.debug = "res://addons/gojo/bin/libgojo.dylib"
 macos.release = "res://addons/gojo/bin/libgojo.release.dylib"
+linux.debug.x86_64 = "res://addons/gojo/bin/libgojo.linux.x86_64.so"
+linux.release.x86_64 = "res://addons/gojo/bin/libgojo.release.linux.x86_64.so"
+linux.debug.arm64 = "res://addons/gojo/bin/libgojo.linux.arm64.so"
+linux.release.arm64 = "res://addons/gojo/bin/libgojo.release.linux.arm64.so"

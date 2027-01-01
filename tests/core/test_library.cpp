@@ -1,12 +1,13 @@
 #include "doctest.h"
 #include "library.h"
+#include "system.h"
 
 #include <cstring>
 #include <string>
 
 // Built from tests/fixtures by tests/run.sh. Field order: node, speed, title, _time.
-static const char *V1 = "build/fixtures/player_v1/.godot/gojo/build/game_1.dylib";
-static const char *V2 = "build/fixtures/player_v2/.godot/gojo/build/game_1.dylib";
+static const char *V1 = "build/fixtures/player_v1/.godot/gojo/build/game_1" LIBRARY_ENDING;
+static const char *V2 = "build/fixtures/player_v2/.godot/gojo/build/game_1" LIBRARY_ENDING;
 enum { SPEED = 1, TITLE = 2, TIME = 3 };
 
 static Library open_ok(const char *path) {

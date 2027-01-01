@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks what a build makes for tool scripts. tests/run.sh runs it when the projects have been compiled.
 builds=build/projects/tools/.godot/gojo/build
-[ -f $builds/tools_1.dylib ] && grep -q '"tool": true' $builds/tools_1.json || { echo "FAILED: a tool script gets a library of its own"; exit 1; }
+[ "$(uname)" = Darwin ] && ending=dylib || ending=so
+[ -f $builds/tools_1.$ending ] && grep -q '"tool": true' $builds/tools_1.json || { echo "FAILED: a tool script gets a library of its own"; exit 1; }
 ! grep -q Plain $builds/tools_1.json && grep -q Plain $builds/game_1.json && grep -q Grid $builds/game_1.json || { echo "FAILED: with only the tool scripts"; exit 1; }
 ! ls build/projects/attach/.godot/gojo/build | grep -q tools_ || { echo "FAILED: a project without them has none"; exit 1; }
 out="$(build/gojo_build build/projects/crash "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe 2>&1)" && { echo "FAILED: a crash in __init__ fails the build"; exit 1; }
@@ -17,7 +18,7 @@ for i in 1 2 3; do
     for n in a b; do build/gojo_build build/projects/two "$CONDA_PREFIX/bin/mojo" build/addon/mojo/godot build/gojo_describe > build/projects/two/$n.txt 2>&1 & done
     wait
     numbers="$(cat build/projects/two/a.txt build/projects/two/b.txt | grep -o 'build [0-9]*' | sort -u | wc -l | tr -d ' ')"
-    [ "$numbers" = 2 ] && [ -f "$builds/game_$(cat $builds/current).dylib" ] || { cat build/projects/two/?.txt; echo "FAILED: two builds at once get their own numbers"; exit 1; }
+    [ "$numbers" = 2 ] && [ -f "$builds/game_$(cat $builds/current).$ending" ] || { cat build/projects/two/?.txt; echo "FAILED: two builds at once get their own numbers"; exit 1; }
 done
 
 # A compiler that fails without saying where, for a script that only has a warning.

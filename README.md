@@ -244,8 +244,11 @@ to quit.
 
 ## Setup
 
-You need macOS on Apple Silicon, Xcode's command line tools, Godot 4.7.2 (standard build), and
-[pixi](https://pixi.sh).
+Gojo runs where Mojo does. You need Godot 4.7.2 (standard build), [pixi](https://pixi.sh), and one of these:
+
+- **Linux**, as new as Ubuntu 22.04, with a C compiler such as `gcc`. Tested on ARM; Intel and AMD aren't tested yet.
+- **Windows**, through [WSL](https://learn.microsoft.com/windows/wsl/install), with Linux's Godot. Untested.
+- **macOS** on Apple Silicon, with Xcode's command line tools.
 
 Make a project in Godot, close Godot, and run this in the project's folder:
 
@@ -260,7 +263,7 @@ Open the project again, and choose **Mojo** as the language when you attach a sc
 Current Project** once. If Mojo is somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 
 - Instead of using [`gh`](https://cli.github.com), you can download `gojo.zip` from the
-  [releases](https://github.com/emlstudio/gojo/releases). macOS may then refuse to load it, because Apple hasn't checked it.
+  [releases](https://github.com/emlstudio/gojo/releases). On a Mac, macOS may then refuse to load it, because Apple hasn't checked it.
 - To update, close Godot, delete `addons/gojo`, and download it again.
 - [`tests/pong`](tests/pong) is a small game written only in Mojo.
 
@@ -297,27 +300,37 @@ thread than the main one.
 
 ## Exporting a game
 
-Export from **Project > Export** with a macOS preset, as for any Godot game. Gojo builds the scripts
-and puts them in the app, together with the parts of Mojo that they need, so players don't need Mojo.
+Export from **Project > Export**, as for any Godot game. Gojo builds the scripts and puts them in the game,
+together with the parts of Mojo that they need, so players don't need Mojo. Mojo compiles for the kind of
+computer it runs on, so export the Linux game on Linux and the macOS game on a Mac.
 
 - Install Godot's export templates first (**Editor > Manage Export Templates**).
+- If a script doesn't build, the export stops and says why.
+- The game contains the names of your scripts, their fields and methods, but not their source code.
+
+On **Linux**:
+
+- Set **Architecture** to your computer's.
+- The game is a folder: keep its files together. It needs a Linux as new as Ubuntu 22.04.
+
+On **macOS**:
+
 - Leave **Architecture** at `universal`, which Godot's own template needs. The game still runs only on
   Apple Silicon, from macOS 13 on.
 - Turn on **Project Settings > Rendering > Textures > VRAM Compression > Import ETC2 ASTC**, which Godot
   wants for Apple Silicon. Searching for `etc2` finds it.
-- If a script doesn't build, the export stops and says why.
-- The app contains the names of your scripts, their fields and methods, but not their source code.
 - Apple blocks downloaded apps that it hasn't checked. To give a game to others, sign and notarize it
   with an Apple developer account, in the same preset. Gojo hasn't been tested with that.
 
-**Licences.** The app contains four libraries of Mojo, which belong to Modular. Their licence and notices
-are in `Contents/Resources/licenses`; keep them there. The licence isn't clear about giving these
-libraries to others, and [Modular hasn't answered that yet](https://github.com/modular/modular/issues/8163).
+**Licences.** The game contains four libraries of Mojo, which belong to Modular. Their licence and notices
+are in its `licenses` folder, which a macOS app has in `Contents/Resources`; keep them there. The licence isn't
+clear about giving these libraries to others, and [Modular hasn't answered that yet](https://github.com/modular/modular/issues/8163).
 Read it, or ask Modular, before you sell or publish a game.
 
 ## Limits
 
-- macOS on Apple Silicon only, for the editor and for exported games.
+- It runs where Mojo does: Linux, Windows through WSL (untested), and macOS on Apple Silicon. Exporting
+  for phones and the web is untested.
 - Autocomplete covers Godot's classes, the script itself, the other scripts' nodes, the common types of Mojo's
   library, and your own modules as they were last saved, if they are imported with `from ... import`.
 - Playing sound and video works as usual. What a script can't do is be a new kind of `AudioStream`,
@@ -342,7 +355,7 @@ pixi run test
 | `pixi run build` | builds the plugin, and installs it into `example/` and `pong/`, if you have projects there |
 | `pixi run test` | builds, then runs every test, headless |
 | `pixi run release` | runs the tests, then makes `build/gojo.zip` for a release |
-| `pixi run sh tests/export.sh` | exports Pong and runs it cut off from Mojo; run it after changing how Gojo exports or loads scripts. It needs `build/godot_templates/macos.zip`, from Godot's export templates |
+| `pixi run sh tests/export.sh` | exports Pong and runs it cut off from Mojo; run it after changing how Gojo exports or loads scripts. It needs some of Godot's export templates in `build/godot_templates`, and says which |
 | `pixi run bindings` | regenerates the Godot API from `extension_api.json`, and checks that it compiles |
 | `pixi run std` | updates what autocomplete knows of Mojo's library; run it after updating Mojo |
 

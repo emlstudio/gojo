@@ -1,6 +1,7 @@
 #include "build.h"
 
 #include "process.h"
+#include "system.h"
 #include "trim.h"
 
 #include <algorithm>
@@ -234,10 +235,10 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
         running.push_back(std::async(std::launch::async, [&] { checked = mojo({ "precompile", "-I", package.string(), "game", "-o", (cache / "game.mojoc").string() }); }));
         for (Part &part : parts) {
             running.push_back(std::async(std::launch::async, [&] {
-                std::vector<std::string> arguments = { "build", "--emit", "shared-lib", "-I", package.string(), part.entry, "-o", part.base + ".dylib",
-                        // For any Apple Silicon Mac: without these, an exported game may need this Mac's processor and macOS.
-                        "--target-triple", "arm64-apple-macosx13.0.0", "--target-cpu", "apple-m1",
-                        "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup" };
+                std::vector<std::string> arguments = { "build", "--emit", "shared-lib", "-I", package.string(), part.entry, "-o", part.base + LIBRARY_ENDING };
+                for (const std::string &option : compiler_options()) {
+                    arguments.push_back(option);
+                }
                 if (setup.exact_rounding) {  // otherwise a multiplication and an addition may become one operation
                     arguments.insert(arguments.end(), { "--fp-mode", "contract=off" });
                 }
@@ -248,7 +249,7 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
 
     auto give_up = [&](BuildResult result) {
         for (const Part &part : parts) {
-            fs::remove(part.base + ".dylib");
+            fs::remove(part.base + LIBRARY_ENDING);
             fs::remove(part.base + ".json");
         }
         return result;
@@ -279,7 +280,7 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     std::vector<std::future<ProcessResult>> describing;
     for (const Part &part : parts) {
         describing.push_back(std::async(std::launch::async, [&] {
-            return run_process({ setup.describe, part.base + ".dylib", part.base + ".json" }, stage_dir.string(), compiler.environment, 10.0);
+            return run_process({ setup.describe, part.base + LIBRARY_ENDING, part.base + ".json" }, stage_dir.string(), compiler.environment, 10.0);
         }));
     }
     std::vector<ProcessResult> described;
@@ -301,7 +302,7 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     for (size_t i = 0; i + 3 < numbers.size(); i++) {
         for (const char *kind : { "game_", "tools_" }) {
             std::string old = (builds / (kind + std::to_string(numbers[i]))).string();
-            fs::remove(old + ".dylib");
+            fs::remove(old + LIBRARY_ENDING);
             fs::remove(old + ".json");
         }
     }

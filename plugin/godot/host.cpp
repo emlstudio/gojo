@@ -2,6 +2,7 @@
 
 #include "debugger.h"
 #include "instance.h"
+#include "system.h"
 
 #include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
@@ -13,7 +14,6 @@
 #include <godot_cpp/core/error_macros.hpp>
 
 #include <algorithm>
-#include <libproc.h>
 #include <unistd.h>
 
 using namespace godot;
@@ -37,7 +37,7 @@ static int64_t current_build() {
 
 String ScriptHost::current_file() {
     int64_t number = current_build();
-    return number ? ProjectSettings::get_singleton()->globalize_path(String(BUILD_DIR) + "game_" + String::num_int64(number) + ".dylib") : String();
+    return number ? ProjectSettings::get_singleton()->globalize_path(String(BUILD_DIR) + "game_" + String::num_int64(number) + LIBRARY_ENDING) : String();
 }
 
 // Whether this is a game that was exported, rather than run from the editor.
@@ -48,7 +48,7 @@ static bool exported() {
 
 bool ScriptHost::load_build(int64_t number, String &error) {
     String base = String(BUILD_DIR) + (Engine::get_singleton()->is_editor_hint() ? "tools_" : "game_") + String::num_int64(number);
-    if (!load(ProjectSettings::get_singleton()->globalize_path(base + ".dylib"), base + ".json", error)) {
+    if (!load(ProjectSettings::get_singleton()->globalize_path(base + LIBRARY_ENDING), base + ".json", error)) {
         return false;
     }
     build = number;
@@ -146,8 +146,11 @@ bool ScriptHost::load_current() {
     }
     if (exported()) {
         String error;
-        String folder = OS::get_singleton()->get_executable_path().get_base_dir().path_join("../Frameworks");
-        if (!reported_missing && !load(folder.path_join("game.dylib"), "res://.gojo/game.json", error)) {
+        String folder = OS::get_singleton()->get_executable_path().get_base_dir();
+#ifdef __APPLE__
+        folder = folder.path_join("../Frameworks");
+#endif
+        if (!reported_missing && !load(folder.path_join("game" LIBRARY_ENDING), "res://.gojo/game.json", error)) {
             reported_missing = true;
             ERR_PRINT("Gojo can't run the game's scripts: " + error);
         }
@@ -200,8 +203,8 @@ void ScriptHost::poll() {
 
 // Whether a process is this same program. IDs are used again, so there being one isn't enough.
 static bool is_godot(pid_t id) {
-    char its[PROC_PIDPATHINFO_MAXSIZE] = "", own[PROC_PIDPATHINFO_MAXSIZE] = "";
-    return id > 0 && id != getpid() && proc_pidpath(id, its, sizeof its) > 0 && proc_pidpath(getpid(), own, sizeof own) > 0 && String(its) == String(own);
+    std::string its = program_of(id);
+    return id != getpid() && !its.empty() && its == program_of(getpid());
 }
 
 // The processes that run this project's tool scripts, one to a line. Each takes itself off when it closes

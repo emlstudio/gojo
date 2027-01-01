@@ -140,4 +140,4 @@ Asked for: "Fix all" (Eric, 2027-01-01), after a list of five gaps. Tried first 
 ## Not planned
 
 - **Inheritance.** Mojo has none. Shared code goes in a struct used as a field, or in a trait's methods.
-- **Web:** thought impossible with Mojo, but not tested. **Windows, Linux:** possible, but a project of its own.
+- **Web:** thought impossible with Mojo, but not tested. **Linux:** works on ARM; Intel and AMD are untested. **Windows:** through WSL, untested.

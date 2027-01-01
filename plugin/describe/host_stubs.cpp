@@ -16,7 +16,9 @@ GojoHere *gojo_host_enter(const char *, int64_t, const char *, int64_t, const vo
     return &here;
 }
 void gojo_host_leave(GojoHere *) {}
-void gojo_host_line(GojoHere *) {}
+uint8_t gojo_host_line(GojoHere *) { return 0; }
+void gojo_host_local(const char *, int64_t, int64_t, const GojoValue *) {}
+void gojo_host_stop(GojoHere *) {}
 void gojo_host_retain(uint64_t) {}
 void gojo_host_release(uint64_t) {}
 void gojo_host_connect(uint64_t, const GojoValue *, const GojoValue *, uint8_t) {}

@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/scene_tree_timer.hpp>
 #include <godot_cpp/core/error_macros.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 using namespace godot;
 using namespace gojo;
@@ -157,7 +158,7 @@ void gojo_host_call_script(uint64_t target, const GojoValue *method_text, const 
         return;
     }
     GojoInstance *script = GojoInstance::on(object);
-    const Method *method = script && script->data ? script->info->find_method(name) : nullptr;
+    const Method *method = script && (script->data || script->stopped) ? script->info->find_method(name) : nullptr;
     std::vector<GojoType> given;
     bool fits = method && method->types.size() == values.size();
     for (size_t i = 0; i < values.size(); i++) {
@@ -172,6 +173,6 @@ void gojo_host_call_script(uint64_t target, const GojoValue *method_text, const 
         ERR_PRINT(vformat("This %s has no script with a method %s that takes %s", object->get_class(), name, listed(given)));
         return;
     }
-    Variant result = script->call_method(*method, values);
+    Variant result = script->stopped ? UtilityFunctions::type_convert(Variant(), method->returns.type) : script->call_method(*method, values);
     *ret = give(result, method->returns);
 }

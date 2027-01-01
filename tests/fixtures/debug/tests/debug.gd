@@ -12,5 +12,10 @@ func _initialize() -> void:
 	print("AT ", node.position.x, " ", node.title)
 	node.risky()
 	print("THEN ", node.title)
+	print("COUNTED ", node.count_up(5, "up"))
+	if "stumble" in OS.get_cmdline_user_args():
+		var numbers: Array[int] = [1]
+		node.stumble(numbers)
+		print("AFTER ", node.steps)
 	print("TEST DONE")
 	quit()

@@ -44,6 +44,8 @@ struct Player(Script):
 - Fields of type `Bool`, `Int`, `Float64`, `String`, `Dictionary` and Godot's own values, such as
   `Vector2` and `Color`, appear in the Inspector. So do fields for nodes and resources, such as `Label`,
   `Texture2D` and `PackedScene`: drag one in. So does a `List` of any of these.
+- A field whose type is a struct of your own shows that struct's fields, as `stats/health`, up to two structs
+  deep. They are saved with the scene. Comments for the Inspector don't work on them yet.
 - Comments above a field, or at the end of its line, say how the Inspector shows it, with GDScript's
   names: `# @export_range(0, 100, 5)`, `# @export_enum("Walker", "Flyer")`, `# @export_file("*.png")`,
   `# @export_multiline`, and `# @export_group("Movement")` for a heading. On a `List` they are for what is
@@ -195,9 +197,9 @@ struct Court(ToolScript):
   is saved with the scene.
 - It can call only other `ToolScript`s: ordinary scripts don't run in the editor.
 
-**A mistake that would crash a game can crash the editor here**, for example reading past the end of a
-list. Save your work first. Each build runs `__init__` in a separate process beforehand, so a crash there is only
-an error. After any other crash, Godot opens with tool scripts off and says so. Correct the script, then
+**Some mistakes can crash the editor here.** Reading past the end of a list only stops the script (see
+[Mistakes](#mistakes)), but wrong use of pointers, for example, can close Godot. Save your work first. Each build
+runs `__init__` in a separate process beforehand, so a crash there is only an error. After any other crash, Godot opens with tool scripts off and says so. Correct the script, then
 turn them on again with **Project > Tools > Run Mojo Tool Scripts**. This also happens after Godot is forced
 to quit.
 
@@ -218,13 +220,30 @@ somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
 ## Breakpoints
 
 Click left of a line's number in Godot's script editor and press Play. The game stops before that line
-runs, and the Debugger panel shows the script's fields and which methods are running. Step Into, Step
-Over and Continue work as with GDScript.
+runs, and the Debugger panel shows the method's variables, the script's fields and which methods are
+running. Step Into, Step Over and Continue work as with GDScript.
+
+Variables are shown for the method where the game stopped, not for those that called it. Left out are a
+`ref`, a variable that may have no value there or was given away with `^`, and types that neither Godot nor
+`print` can show.
 
 Compiled code can't stop by itself, so while any `.mojo` file has a breakpoint, Gojo builds the scripts
 with a check on each line. Tight loops then take 4 to 7 times as long, and a method that is called very
 often may take longer still. Without breakpoints, and in exported games, there are no checks. A
 breakpoint on an empty line, a comment, `else` or a method's first line (`def`) does nothing.
+
+## Mistakes
+
+Reading past the end of a list, `value()` of an empty `Optional`, `abort()` and a method that calls itself
+without end would normally close a Mojo program. Gojo ends only the method, and logs the script, the
+line and what was wrong. If you started the game from the editor, it also stops there, as at a breakpoint.
+
+The script on that node then stays stopped, because what it was changing may be half done: its methods do
+nothing, and it starts again with the next build, or when the scene is loaded again. Other nodes go on. What
+the script held, such as textures, isn't freed. This works in exported games too.
+
+Some mistakes still close the game: wrong use of pointers, a mistake in `__init__`, and one on another
+thread than the main one.
 
 ## Exporting a game
 
@@ -249,8 +268,8 @@ Read it, or ask Modular, before you sell or publish a game.
 ## Limits
 
 - macOS on Apple Silicon only, for the editor and for exported games.
-- The debugger shows a script's fields, but not local variables; print those. Autocomplete covers Godot's classes, the script itself,
-  the other scripts' nodes and the common types of Mojo's library, but not your own modules.
+- Autocomplete covers Godot's classes, the script itself, the other scripts' nodes, the common types of Mojo's
+  library, and your own modules as they were last saved, if they are imported with `from ... import`.
 - Playing sound and video works as usual. What a script can't do is be a new kind of `AudioStream`,
   `AudioEffect`, `VideoStream` or `CompositorEffect`, because Godot runs those on other threads.
 - 4 of Godot's 14,863 methods are missing: `Tween.tween_await`, which takes a `Signal`, and three for
@@ -259,7 +278,7 @@ Read it, or ask Modular, before you sell or publish a game.
   sets it, also when `__init__` puts something in it.
 - Call Godot from the main thread only. Nodes with scripts may be made on other threads; the script
   starts when the node enters the scene.
-- Unsafe Mojo code can still crash the game. In the editor only a `ToolScript` can do that.
+- Unsafe Mojo code can still crash the game: see [Mistakes](#mistakes). In the editor only a `ToolScript` can do that.
 
 ## Working on Gojo
 

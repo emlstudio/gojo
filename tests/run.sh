@@ -90,6 +90,10 @@ printf '\n[display]\n\ndisplay_server/driver="headless"\ndisplay_server/driver.m
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/breakpoints_driver/plugin.cfg")\n' >> build/projects/breakpoints/project.godot
 project net
 cp -R tests/fixtures/net/. build/projects/net/
+project parts
+cp -R tests/fixtures/parts/. build/projects/parts/
+project mistakes
+cp -R tests/fixtures/mistakes/. build/projects/mistakes/
 project options
 cp -R tests/fixtures/options/. build/projects/options/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/options_driver/plugin.cfg")\n' >> build/projects/options/project.godot
@@ -97,6 +101,8 @@ mkdir -p build/projects/crash
 cp -R tests/fixtures/crash/. build/projects/crash/
 compile build/projects/tools & pids="$pids $!"
 compile build/projects/stale & pids="$pids $!"
+compile build/projects/mistakes & pids="$pids $!"
+compile build/projects/parts & pids="$pids $!"
 compile build/projects/net & pids="$pids $!"
 compile build/projects/debug breakpoints & pids="$pids $!"
 compile build/projects/options & pids="$pids $!"
@@ -145,7 +151,7 @@ python3 tests/godot/run.py 60 build/projects/breakpoints --editor & long="$long 
 build/core_tests -ns & pids="$pids $!"
 sh tests/tools.sh & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"
-for name in attach api build spawn threads callbacks signals together values; do
+for name in attach api build spawn threads callbacks signals together values mistakes parts; do
     godot_test $name & pids="$pids $!"
 done
 godot_test pong --fixed-fps 60 & pids="$pids $!"

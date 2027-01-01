@@ -53,4 +53,4 @@ std::string even_indents(const std::string &text);
 std::string script_template(const std::string &class_name, const std::string &base);
 
 // With `breakpoints`, the scripts say which line they are at: see breakpoints.h.
-Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &classes = {}, bool breakpoints = false);
+Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &classes = {}, bool breakpoints = false, bool variables = true);

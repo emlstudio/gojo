@@ -33,3 +33,24 @@ std::vector<Diagnostic> parse_diagnostics(const std::string &output, const std::
     }
     return found.empty() ? summaries : found;
 }
+
+Diagnostic parse_crash(const std::string &output) {
+    static const std::regex said(R"(^(?:At|ABORT): (?:(.*?\.mojo):(\d+):(\d+): )?(?:Assert Error: )?(.*)$)");
+    Diagnostic found;
+    std::istringstream lines(output);
+    std::string line;
+    std::smatch m;
+    while (std::getline(lines, line)) {
+        if (std::regex_match(line, m, said)) {
+            found = { "", 0, 0, m[4] };
+            std::string path = m[1];
+            size_t game = path.rfind("stage/game/");
+            if (game != std::string::npos) {
+                found.path = path.substr(game + 11);
+                found.line = std::stoi(m[2]);
+                found.column = std::stoi(m[3]);
+            }
+        }
+    }
+    return found;
+}

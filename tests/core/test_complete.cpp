@@ -228,3 +228,47 @@ TEST_CASE("a tool script is offered the methods Godot calls, too") {
     Completion found = complete(Api{}, code, code.size());
     CHECK(std::any_of(found.suggestions.begin(), found.suggestions.end(), [](const Suggestion &s) { return s.name == "draw"; }));
 }
+
+TEST_CASE("the project's own modules") {
+    Api with = api();
+    std::vector<std::pair<std::string, std::string>> files = {
+        { "scripts/lib/math.mojo", "from godot import *\n\ncomptime MOST = 3\n\ndef doubled(n: Int) -> Int:\n    return n\n\nstruct Pace[T: A]:\n    var length: Float64\n    def twice(self, by: Int) -> Stride:\n        pass\n\nstruct Stride:\n    var steps: Int\n\ndef _inner():\n    pass\n" },
+        { "scripts/old.mojo", "def gone():\n    pass\n" }, { "top.mojo", "struct Top:\n    var size: Int\n" } };
+    read_project(with, files);
+    files.erase(files.begin() + 1);
+    read_project(with, files);
+    auto at = [&](std::string code) {
+        size_t cursor = code.find('|');
+        return complete(with, code.erase(cursor, 1), cursor, "scripts/player.mojo");
+    };
+    CHECK(has(at("from game.|"), "scripts"));
+    CHECK(has(at("from game.|"), "nodes"));
+    CHECK(has(at("from game.|"), "top"));
+    CHECK(has(at("from game.scripts.|"), "lib"));
+    CHECK(!has(at("from game.scripts.|"), "old"));
+    CHECK(has(at("from game.scripts.lib.ma|"), "math"));
+    CHECK(has(at("from .|"), "lib"));
+    CHECK(has(at("from .lib.|"), "math"));
+    CHECK(has(at("from ..|"), "top"));
+    for (std::string module : { "game.scripts.lib.math", ".lib.math", "..scripts.lib.math" }) {
+        CHECK(has(at("from " + module + " import |"), "Pace"));
+        CHECK(insert_of(at("from " + module + " import Pace, dou|"), "doubled") == "doubled");
+        CHECK(has(at("from " + module + " import |"), "MOST"));
+        CHECK(!has(at("from " + module + " import |"), "_inner"));
+        std::string start = "from " + module + " import Pace, doubled\nstruct A(Script):\n    var node: Node2D\n    var pace: Pace[Int]\n    def go(self):\n        ";
+        CHECK(has(at(start + "self.pace.|\n"), "length"));
+        CHECK(insert_of(at(start + "self.pace.|\n"), "twice") == "twice(");
+        CHECK(has(at(start + "self.pace.twice(1).|\n"), "steps"));
+        CHECK(at(start + "self.pace.twice(|\n").hint == "twice(by: Int) -> Stride");
+        CHECK(at(start + "doubled(|\n").hint == "doubled(n: Int) -> Int");
+        CHECK(insert_of(at(start + "dou|\n"), "doubled") == "doubled(");
+        CHECK(has(at(start + "Pa|\n"), "Pace"));
+        CHECK(!has(at(start + "Str|\n"), "Stride"));
+    }
+    std::string rest = "\n\ndef go():\n    ";
+    CHECK(has(at("from ..top import Top as Big" + rest + "var b = Big()\n    b.|\n"), "size"));
+    CHECK(at("from .lib.math import *" + rest + "doubled(|\n").hint == "doubled(n: Int) -> Int");
+    CHECK(has(at("from .lib.math import *" + rest + "Pa|\n"), "Pace"));
+    CHECK(!has(at("import std.math" + rest + "dou|\n"), "doubled"));
+    CHECK(!has(at("import std.math" + rest + "To|\n"), "Top"));
+}

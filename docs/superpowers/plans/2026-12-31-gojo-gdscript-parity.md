@@ -94,25 +94,25 @@ those checks to its own copy of the code, only in builds for running from the ed
 
 ## Part 5: Gaps found on the way
 
-Recorded for later, at Eric's request. Nothing here has been started, and each needs a short experiment
-before it is promised.
+Each started with a short experiment (Mojo 1.3.0).
 
-- [ ] Task 10: Local variables in the debugger. It shows only the script's fields now.
-  To find out: whether the checks that breakpoints add can pass on local variables too, and what that costs.
-- [ ] Task 11: Autocomplete for the project's own modules. It covers Godot's classes, the script itself, the
-  other scripts' nodes and the common types of Mojo's library now.
-- [ ] Task 12: The fields of a struct of one's own in the Inspector, when a script has such a struct as a field.
-  To decide: how they are shown and saved, and what happens when the struct changes.
-- [ ] Task 13: Crashes. A serious mistake, such as reading past the end of a list, closes the game, where
-  GDScript usually logs an error and goes on. Mojo ends the program itself, so going on may not be possible.
-  To find out: whether it is, and if not, whether Gojo can at least say which script and line it was.
+- [x] Task 10: Local variables in the debugger, for the method where the game stopped. Each line's check passes on
+  the variables that surely have a value there; nothing reads them until the game stops, and the time for a
+  loop and for a build stayed the same. If Mojo refuses them in some code, Gojo builds without them and says so.
+- [x] Task 11: Autocomplete for the project's own modules: folders and files after `from game.` and `from .`, their
+  names after `import`, and the members and arguments of what is imported.
+- [x] Task 12: The fields of a struct of one's own in the Inspector, as `stats/health`, up to two structs deep.
+  They are saved with the scene under that name. When the struct changes, fields that stay keep their values.
+  Only structs from the project: Mojo's own types have fields that aren't for the Inspector.
+- [x] Task 13: Crashes. Mojo ends the program with a trap, after writing the script and line. Gojo catches the trap,
+  logs that, and stops only that node's script until the next build, also in exported games. It costs about 6 ns for
+  each call into a script. Wrong pointers, `__init__` and other threads can still close the game.
 - [ ] Task 14: Phones, as an experiment: one Mojo script running in the iPhone simulator, then decide.
-  Tried so far (Mojo 1.3.0): Pong's scripts compile to object files for `arm64-apple-ios16.0` and
-  `aarch64-linux-android24` without errors. Nothing has been linked or run. Besides system functions and the
-  plugin's own, they need three from Mojo's library, which comes only for the Mac here:
-  `KGEN_CompilerRT_AlignedAlloc`, `KGEN_CompilerRT_AlignedFree` and `KGEN_CompilerRT_fprintf`.
-  Still needed after that: the plugin built for phones, exporting, signing, and a test on a real phone.
-  I found no promise from Modular to support phones, so a Mojo update could break it.
+  - [x] It runs, in the simulator with iOS 18.4: fields, `String`, `List`, calls and `print`, from a small C++
+    program without Godot. The three functions it needs from Mojo's library took five lines of C++.
+  - [ ] Decide with Eric. Not tried: a real phone, Godot itself there, Android beyond compiling. Still needed:
+    the plugin built for phones, exporting and signing. I found no promise from Modular to support phones, so a
+    Mojo update could break it.
 - [ ] Eric tries it
 
 ## Not planned

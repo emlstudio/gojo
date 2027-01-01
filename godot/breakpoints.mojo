@@ -1,6 +1,9 @@
 """What Gojo adds to its copy of the scripts while there are breakpoints."""
 from std.ffi import external_call
 
+from .convert import field_type, store_field
+from .host import Text
+
 
 struct Here(ImplicitlyCopyable, Movable):
     """GojoHere in gojo_abi.h: where a method is."""
@@ -17,12 +20,32 @@ struct Place(ImplicitlyCopyable, Movable):
         self.here = here
 
     @always_inline
-    def stop(self, line: Int):
-        """Called before each line."""
+    def stop[names: StaticString = "", *Ts: AnyType](self, line: Int, *values: *Ts):
+        """Called before each line, with the variables that have a value there. Nothing looks at them until
+        the game stops, so that they can stay in registers."""
         if not __is_run_in_comptime_interpreter:
             self.here[].line = Int64(line)
-            if (self.here[].ask + line)[] != 0:
-                external_call["gojo_host_line", NoneType](self.here)
+            if self.here[].ask.unsafe_offset(line)[] != 0:
+                if external_call["gojo_host_line", UInt8](self.here) != 0:
+                    comptime for i in range(Ts.length):
+                        show(names, i, values[i])
+                    external_call["gojo_host_stop", NoneType](self.here)
+
+
+@always_inline
+def show[T: AnyType](names: StaticString, i: Int, value: T):
+    """Tells the debugger what a variable is, if it is something for Godot or can be written as text."""
+    comptime if field_type[T]() != 0:
+        tell(names, i, store_field(value))
+    elif conforms_to(T, Writable):
+        var text = String(value)
+        tell(names, i, Text(text))
+        _ = text^
+
+
+@no_inline
+def tell(names: StaticString, i: Int, value: Text):
+    external_call["gojo_host_local", NoneType](Int(names.unsafe_ptr()), Int64(names.byte_length()), Int64(i), Pointer(to=value))
 
 
 struct running:

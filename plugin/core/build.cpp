@@ -213,7 +213,7 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
     if (!error.empty()) {
         return failed(error);
     }
-    Stage stage = make_stage(sources, classes, setup.breakpoints);
+    Stage stage = make_stage(sources, classes, setup.breakpoints, setup.variables);
     write_stage(stage_dir, stage.files);
     std::vector<int> numbers = build_numbers(builds);
     int number = numbers.empty() ? 1 : numbers.back() + 1;
@@ -318,7 +318,15 @@ BuildResult build_scripts(const BuildSetup &setup, const std::vector<ScriptSourc
             result = build(plain, sources);
             auto error = std::find_if(errors.begin(), errors.end(), [](const Diagnostic &d) { return !d.warning; });
             if (result.number != 0 && error != errors.end()) {
-                error->message = "breakpoints don't work now, because Gojo can't add them to this code: " + error->message;
+                // Perhaps it is only the variables, which a method may have given away in a way Gojo doesn't see.
+                BuildSetup fewer = setup;
+                fewer.variables = false;
+                BuildResult stops = build(fewer, sources);
+                std::string what = stops.number != 0 ? "the debugger doesn't show variables" : "breakpoints don't work";
+                if (stops.number != 0) {
+                    result = std::move(stops);
+                }
+                error->message = what + " now, because Gojo can't add them to this code: " + error->message;
                 error->warning = true;
                 result.errors.push_back(*error);
             }

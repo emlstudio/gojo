@@ -2,6 +2,7 @@
 
 #include "gojo_abi.h"
 #include "language.h"
+#include "values.h"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/engine_debugger.hpp>
@@ -45,14 +46,56 @@ static const uint8_t *always() {
 
 void forget_breakpoints() { now++; }
 
-int running_methods() { return int(entered.size()); }
+// Set while the game is stopped at a mistake. Only pointers, because Godot isn't there yet when this loads.
+static const String *mistake = nullptr;
+static const RunningMethod *mistaken = nullptr;
+static bool only_mistaken = false;  // without breakpoints nothing else is known
+
+static std::vector<std::pair<String, Variant>> variables;  // empty unless the game is stopped
+
+const std::vector<std::pair<String, Variant>> &running_variables() { return variables; }
+
+int running_methods() { return only_mistaken ? 1 : int(entered.size()); }
 
 RunningMethod running_method(int level) {
     if (level < 0 || level >= running_methods()) {
         return {};
     }
+    if (only_mistaken) {
+        return *mistaken;
+    }
     const Entered &e = entered[entered.size() - 1 - size_t(level)];
     return { e.file->path, String::utf8(e.name, int(e.name_length)), int(e.line), e.script ? GojoInstance::running_with(e.script) : nullptr };
+}
+
+void methods_ended(int count) {
+    while (int(entered.size()) > count) {
+        entered.pop_back();
+        EngineDebugger *debugger = EngineDebugger::get_singleton();
+        if (stepping && debugger->get_depth() >= 0) {
+            debugger->set_depth(debugger->get_depth() - 1);
+        }
+    }
+}
+
+String reason_to_stop() { return mistake ? *mistake : String("Breakpoint"); }
+
+// Breakpoints may have changed while the game was stopped, and the next lines may be for stepping.
+static void go_on();
+
+void stop_at_mistake(const RunningMethod &where, const String &message) {
+    EngineDebugger *debugger = EngineDebugger::get_singleton();
+    if (Engine::get_singleton()->is_editor_hint() || !debugger->is_active()) {
+        return;
+    }
+    mistake = &message;
+    mistaken = &where;
+    only_mistaken = entered.empty() || entered.back().file->path != StringName(where.path);
+    debugger->script_debug(GojoLanguage::get(), true, true);
+    mistake = nullptr;
+    mistaken = nullptr;
+    only_mistaken = false;
+    go_on();
 }
 
 static void ask_again(File &file) {
@@ -70,6 +113,15 @@ static File &file_at(const char *path, int64_t length) {
         ask_again(file);
     }
     return file;
+}
+
+static void go_on() {
+    forget_breakpoints();
+    stepping = EngineDebugger::get_singleton()->get_lines_left() > 0;
+    for (Entered &e : entered) {
+        ask_again(*e.file);
+        e.ask = stepping ? always() : e.file->ask.get();
+    }
 }
 
 }  // namespace gojo
@@ -109,9 +161,9 @@ void gojo_host_leave(GojoHere *here) {
     }
 }
 
-void gojo_host_line(GojoHere *here) {
+uint8_t gojo_host_line(GojoHere *here) {
     if (!pthread_main_np() || entered.empty() || here != &entered.back()) {
-        return;
+        return 0;
     }
     File &file = *entered.back().file;
     EngineDebugger *debugger = EngineDebugger::get_singleton();
@@ -130,15 +182,15 @@ void gojo_host_line(GojoHere *here) {
         file.last = std::max(file.last, here->line);
         stop = stop || breakpoint;
     }
-    if (!stop) {
-        return;
-    }
-    debugger->script_debug(GojoLanguage::get(), true, false);  // returns when the game may go on
-    // Breakpoints may have changed in the meantime, and the next lines may be for stepping.
-    forget_breakpoints();
-    stepping = debugger->get_lines_left() > 0;
-    for (Entered &e : entered) {
-        ask_again(*e.file);
-        e.ask = stepping ? always() : e.file->ask.get();
-    }
+    return stop;
+}
+
+void gojo_host_local(const char *names, int64_t names_length, int64_t index, const GojoValue *value) {
+    variables.push_back({ String::utf8(names, int(names_length)).get_slice(",", int(index)), to_variant(*value) });
+}
+
+void gojo_host_stop(GojoHere *) {
+    EngineDebugger::get_singleton()->script_debug(GojoLanguage::get(), true, false);
+    variables.clear();
+    go_on();
 }

@@ -51,12 +51,12 @@ public:
     void _remove_named_global_constant(const godot::StringName &name) override {}
     void _thread_enter() override {}
     void _thread_exit() override {}
-    Str _debug_get_error() const override { return "Breakpoint"; }
+    Str _debug_get_error() const override;
     int32_t _debug_get_stack_level_count() const override;
     int32_t _debug_get_stack_level_line(int32_t level) const override;
     Str _debug_get_stack_level_function(int32_t level) const override;
     Str _debug_get_stack_level_source(int32_t level) const override;
-    Dict _debug_get_stack_level_locals(int32_t level, int32_t subitems, int32_t depth) override { return {}; }
+    Dict _debug_get_stack_level_locals(int32_t level, int32_t subitems, int32_t depth) override;
     Dict _debug_get_stack_level_members(int32_t level, int32_t subitems, int32_t depth) override;
     void *_debug_get_stack_level_instance(int32_t level) override;
     Dict _debug_get_globals(int32_t subitems, int32_t depth) override { return {}; }

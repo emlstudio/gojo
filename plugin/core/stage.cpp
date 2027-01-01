@@ -384,7 +384,7 @@ std::string script_template(const std::string &class_name, const std::string &ba
             "\n\n    def ready(mut self):\n        pass\n\n    def process(mut self, delta: Float64):\n        pass\n";
 }
 
-Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &classes, bool breakpoints) {
+Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &classes, bool breakpoints, bool variables) {
     static const std::regex declaration(R"((^|\n)struct\s+(\w+)\s*\(([^)]*)\))");
     static const std::regex is_script(R"(\b(Tool)?Script\b)");
     static const std::regex node_field(R"((^|\n)[ \t]+var\s+node\s*:\s*(\w*))");
@@ -407,7 +407,7 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
         for (size_t slash = source.path.find('/'); slash != std::string::npos; slash = source.path.find('/', slash + 1)) {
             stage.files.emplace("game/" + source.path.substr(0, slash) + "/__init__.mojo", "");
         }
-        stage.files["game/" + source.path] = breakpoints ? with_breakpoints(source.path, source.text) : source.text;
+        stage.files["game/" + source.path] = breakpoints ? with_breakpoints(source.path, source.text, variables) : source.text;
 
         int found = 0;
         for (std::sregex_iterator m(source.text.begin(), source.text.end(), declaration), end; m != end; ++m) {

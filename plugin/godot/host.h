@@ -47,6 +47,8 @@ public:
 
     // Logs an error, unless this build already caused the same one.
     void report_once(const godot::String &problem);
+    // False if it was reported already, since the last build was loaded.
+    bool is_new(const godot::String &problem) { return reported.insert(problem).second; }
     // Logs, once per build, that a script isn't in the loaded library.
     void report_absent(const godot::String &file);
 

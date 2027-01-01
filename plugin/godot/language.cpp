@@ -1,5 +1,7 @@
 #include "language.h"
 
+#include "build.h"
+
 #include "complete.h"
 #include "debugger.h"
 #include "editor_plugin.h"
@@ -11,6 +13,8 @@
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/editor_interface.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/project_settings.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/script_editor.hpp>
 #include <godot_cpp/classes/script_editor_base.hpp>
@@ -148,10 +152,26 @@ TypedArray<Dictionary> GojoLanguage::_get_built_in_templates(const StringName &o
     return list;
 }
 
+String GojoLanguage::_debug_get_error() const { return reason_to_stop(); }
 int32_t GojoLanguage::_debug_get_stack_level_count() const { return running_methods(); }
 int32_t GojoLanguage::_debug_get_stack_level_line(int32_t level) const { return running_method(level).line; }
 String GojoLanguage::_debug_get_stack_level_function(int32_t level) const { return running_method(level).name; }
 String GojoLanguage::_debug_get_stack_level_source(int32_t level) const { return running_method(level).path; }
+
+Dictionary GojoLanguage::_debug_get_stack_level_locals(int32_t level, int32_t, int32_t) {
+    PackedStringArray names;
+    Array values;
+    if (level == 0) {
+        for (const auto &[name, value] : running_variables()) {
+            names.push_back(name);
+            values.push_back(value);
+        }
+    }
+    Dictionary found;
+    found["locals"] = names;
+    found["values"] = values;
+    return found;
+}
 
 Dictionary GojoLanguage::_debug_get_stack_level_members(int32_t level, int32_t, int32_t) {
     PackedStringArray names;
@@ -159,7 +179,8 @@ Dictionary GojoLanguage::_debug_get_stack_level_members(int32_t level, int32_t, 
     GojoInstance *instance = running_method(level).instance;
     for (const Field &field : instance && instance->info ? instance->info->fields : std::vector<Field>()) {
         Variant value;
-        if (instance->get(field.name, value)) {
+        bool unsure = instance->stopped && !instance->kept.count(field.name);  // a mistake may have left it half done
+        if (!unsure && instance->get(field.name, value)) {
             names.push_back(field.name);
             values.push_back(value);
         }
@@ -198,7 +219,7 @@ Dictionary GojoLanguage::_validate(const String &script, const String &path, boo
     return result;
 }
 
-// What scripts can use, read when it is first needed, and the scripts themselves as of the newest build.
+// What scripts can use, read when it is first needed, with the nodes as of the newest build.
 static const Api &script_api() {
     static Api api = [] {
         Api made;
@@ -214,10 +235,28 @@ static const Api &script_api() {
         read_nodes(api, now);
         nodes = std::move(now);
     }
+    // The project's own files, as they were saved. Reading them for each key pressed would be too much.
+    static uint64_t next = 0;
+    if (uint64_t ticks = Time::get_singleton()->get_ticks_msec(); ticks >= next) {
+        next = ticks + 1000;
+        static std::vector<std::pair<std::string, std::string>> files;
+        std::vector<std::pair<std::string, std::string>> saved;
+        try {
+            for (ScriptSource &source : read_sources(ProjectSettings::get_singleton()->globalize_path("res://").utf8().get_data())) {
+                saved.push_back({ std::move(source.path), std::move(source.text) });
+            }
+        } catch (const std::exception &) {
+            return api;  // a file went away meanwhile
+        }
+        if (saved != files) {
+            read_project(api, saved);
+            files = std::move(saved);
+        }
+    }
     return api;
 }
 
-Dictionary GojoLanguage::_complete_code(const String &code, const String &, Object *) const {
+Dictionary GojoLanguage::_complete_code(const String &code, const String &path, Object *) const {
     // Godot marks the caret with this character, and the argument being typed in a hint too.
     const String mark = String::chr(0xFFFF);
     Array options;
@@ -226,7 +265,7 @@ Dictionary GojoLanguage::_complete_code(const String &code, const String &, Obje
     if (caret >= 0) {
         CharString before = code.substr(0, caret).utf8();
         std::string text = std::string(before.get_data()) + code.substr(caret + 1).utf8().get_data();
-        Completion found = complete(script_api(), text, size_t(before.length()));
+        Completion found = complete(script_api(), text, size_t(before.length()), path.trim_prefix("res://").utf8().get_data());
         for (const Suggestion &s : found.suggestions) {
             // In the order of Suggestion::Kind.
             static const CodeCompletionKind kinds[] = { CODE_COMPLETION_KIND_CLASS, CODE_COMPLETION_KIND_FUNCTION, CODE_COMPLETION_KIND_VARIABLE,

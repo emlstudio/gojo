@@ -11,6 +11,7 @@ struct BuildSetup {
     std::string describe;       // the gojo_describe program
     std::string output;         // the project's .godot/gojo folder
     bool breakpoints = false;   // whether the scripts can stop at breakpoints, which makes them slower
+    bool variables = true;      // and show their variables there
 };
 
 struct BuildResult {

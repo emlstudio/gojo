@@ -26,6 +26,7 @@ struct GojoInstance {
     uint8_t called = 0;  // which callbacks Godot was told to call, as bits
     bool late = false;  // in the editor: put on a node that is in the scene already, and not begun yet
     bool *repeats = nullptr;  // set while Godot makes such a call again, which runs at once
+    bool stopped = false;  // by a mistake, until the next build. `data` is null then, and `info` isn't.
     bool *deleted = nullptr;  // set while a method is running, to notice if it deletes this
     std::deque<WaitingCall> waiting;  // calls made while a method was running
 
@@ -49,6 +50,9 @@ struct GojoInstance {
     static GojoInstance *running_with(const void *data);
     // Whether any script is running, even one whose instance is gone.
     static bool any_running();
+    // After a mistake ended a method. What it was changing may be half done, so the script object can't be
+    // used or even destroyed. Keeps what can't be half done, such as numbers, for after the next build.
+    void abandon();
     bool busy() const { return deleted != nullptr; }
 
     void notify(int32_t what);

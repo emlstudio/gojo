@@ -100,7 +100,11 @@ typedef struct {
 } GojoHere;
 GOJO_EXPORT GojoHere *gojo_host_enter(const char *path, int64_t path_length, const char *name, int64_t name_length, const void *script);
 GOJO_EXPORT void gojo_host_leave(GojoHere *here);
-GOJO_EXPORT void gojo_host_line(GojoHere *here);
+// Whether the game stops at this line. Then come its variables, each as its place in `names`, which has
+// commas between them, and then gojo_host_stop, which returns when the game may go on.
+GOJO_EXPORT uint8_t gojo_host_line(GojoHere *here);
+GOJO_EXPORT void gojo_host_local(const char *names, int64_t names_length, int64_t index, const GojoValue *value);
+GOJO_EXPORT void gojo_host_stop(GojoHere *here);
 GOJO_EXPORT void gojo_host_retain(uint64_t object_id);
 GOJO_EXPORT void gojo_host_release(uint64_t object_id);
 #ifdef __cplusplus

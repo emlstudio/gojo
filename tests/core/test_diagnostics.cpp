@@ -34,3 +34,19 @@ TEST_CASE("the summary is kept only when no error has a place") {
     CHECK(d[0].path == "");
     CHECK(d[0].message == "linking failed");
 }
+
+TEST_CASE("what Mojo says when it ends a program") {
+    Diagnostic d = parse_crash("hello\nAt: /p/.godot/gojo/stage/game/scripts/a.mojo:9:26: Assert Error: index 9 is out of bounds\n");
+    CHECK(d.path == "scripts/a.mojo");
+    CHECK(d.line == 9);
+    CHECK(d.column == 26);
+    CHECK(d.message == "index 9 is out of bounds");
+    d = parse_crash("At: /x/stage/game/a.mojo:1:1: Assert Error: old\nABORT: stage/game/b.mojo:19:2: mine: 1:2\n");
+    CHECK(d.path == "b.mojo");
+    CHECK(d.line == 19);
+    CHECK(d.message == "mine: 1:2");
+    d = parse_crash("ABORT: /somewhere/std/list.mojo:3:4: no\n");
+    CHECK(d.path.empty());
+    CHECK(d.message == "no");
+    CHECK(parse_crash("hello\n").message.empty());
+}

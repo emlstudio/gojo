@@ -1,5 +1,7 @@
 #include "instance.h"
 
+#include "crash.h"
+#include "debugger.h"
 #include "host.h"
 #include "language.h"
 
@@ -169,6 +171,8 @@ void *GojoInstance::create(const Ref<GojoScript> &script, Object *owner) {
 struct Frame {
     GojoInstance *instance;
     Frame *before;
+    const void *data;
+    bool ended = false;  // by a mistake
 };
 static Frame *frames = nullptr;
 
@@ -183,7 +187,7 @@ GojoInstance *GojoInstance::running() { return frames ? frames->instance : nullp
 
 GojoInstance *GojoInstance::running_with(const void *data) {
     for (Frame *f = frames; f; f = f->before) {
-        if (f->instance && f->instance->data == data) {
+        if (f->instance && f->data == data) {
             return f->instance;
         }
     }
@@ -200,6 +204,7 @@ GojoInstance::~GojoInstance() {
     if (deleted) {
         *deleted = true;  // the running call destroys the script object when it returns
     } else if (data && host) {
+        NotSafely outside;
         host->current_library()->destroy(info->index, data);
     }
     if (host) {
@@ -217,6 +222,7 @@ void GojoInstance::start() {
         info = nullptr;
         return;
     }
+    NotSafely outside;
     data = ScriptHost::get()->current_library()->create(info->index, owner->get_instance_id());
     for (const Field &field : info->fields) {
         auto value = kept.find(field.name);
@@ -266,7 +272,24 @@ void GojoInstance::begin() {
     catch_up();
 }
 
+void GojoInstance::abandon() {
+    for (const Field &field : info->fields) {
+        bool whole = field.type.type < Variant::STRING || (field.type.type > Variant::STRING && field.type.type <= Variant::COLOR) || (field.type.type == Variant::OBJECT && !field.type.any);
+        Variant value;
+        if (whole && get(field.name, value)) {
+            kept[field.name] = value;
+        }
+    }
+    data = nullptr;
+    stopped = true;
+    waiting.clear();
+}
+
 void GojoInstance::stop() {
+    if (stopped) {
+        stopped = false;
+        info = nullptr;
+    }
     if (!data) {
         return;
     }
@@ -278,6 +301,7 @@ void GojoInstance::stop() {
             kept[field.name] = value;
         }
     }
+    NotSafely outside;
     ScriptHost::get()->current_library()->destroy(info->index, data);
     data = nullptr;
     info = nullptr;
@@ -331,6 +355,9 @@ void GojoInstance::tell_callbacks() {
 bool GojoInstance::set(const StringName &name, const Variant &value) {
     if (!data) {
         kept[name] = value;
+        if (stopped && info->find(name)) {
+            return true;
+        }
         return false;  // it may be one of the node's own properties, such as position
     }
     const Field *field = info->find(name);
@@ -360,6 +387,7 @@ bool GojoInstance::set(const StringName &name, const Variant &value) {
 void GojoInstance::store(const Field &field, const Variant &value) {
     CharString text;
     GojoValue v = to_gojo(value, field.type, text);
+    NotSafely outside;
     ScriptHost::get()->current_library()->set(info->index, data, field.index, &v);
     CanvasItem *item = called & DRAW ? Object::cast_to<CanvasItem>(owner) : nullptr;
     if (item && Engine::get_singleton()->is_editor_hint()) {
@@ -368,6 +396,11 @@ void GojoInstance::store(const Field &field, const Variant &value) {
 }
 
 bool GojoInstance::get(const StringName &name, Variant &value) const {
+    if (const Field *known = stopped ? info->find(name) : nullptr) {
+        auto found = kept.find(name);
+        value = found == kept.end() ? known->own_default() : found->second;
+        return true;
+    }
     const Field *field = data ? info->find(name) : nullptr;
     if (data && !field) {
         auto waits = kept.find(name);
@@ -375,6 +408,7 @@ bool GojoInstance::get(const StringName &name, Variant &value) const {
         return script->waits_for_build(name);
     }
     GojoValue v{};
+    NotSafely outside;
     if (!field || !ScriptHost::get()->current_library()->get(info->index, data, field->index, &v)) {
         return false;
     }
@@ -389,6 +423,9 @@ void GojoInstance::notify(int32_t what) {
     }
 }
 
+// What a method gives when it couldn't run.
+static Variant nothing_from(const Method &method) { return method.returns.nothing() ? Variant() : UtilityFunctions::type_convert(Variant(), method.returns.type); }
+
 Variant GojoInstance::call(const StringName &name, const Variant **args, int64_t count, GDExtensionCallError &error) {
     error.error = GDEXTENSION_CALL_OK;
     bool is_ready = name == StringName("_ready");
@@ -402,6 +439,9 @@ Variant GojoInstance::call(const StringName &name, const Variant **args, int64_t
         return Variant();
     }
     const Method *method = info ? info->find_method(name) : nullptr;
+    if (method && stopped) {
+        return nothing_from(*method);
+    }
     if (!method || !data) {
         error.error = GDEXTENSION_CALL_ERROR_INVALID_METHOD;
         return Variant();
@@ -441,14 +481,61 @@ void GojoInstance::ready() {
     }
 }
 
-static Variant invoke(const Library *library, int32_t script, void *object, const Method &method, const std::vector<Variant> &args) {
+// Logs a mistake in a method that Mojo ended the program for, if Gojo hadn't caught it.
+static void report_mistake(const ScriptInfo &script, const Method &method, const std::string &said) {
+    GojoInstance *instance = GojoInstance::running();
+    frames->ended = true;
+    if (instance) {
+        instance->abandon();
+    }
+    Diagnostic found = parse_crash(said);
+    RunningMethod where{ "res://" + script.path, method.name, method.line, instance };
+    if (!found.path.empty()) {
+        where.path = "res://" + String::utf8(found.path.c_str());
+        where.line = found.line;
+    }
+    RunningMethod last = running_methods() ? running_method(0) : RunningMethod();
+    if (last.path == where.path) {  // in a build for breakpoints, which has other lines
+        where.line = last.line;
+        where.name = last.name;
+    }
+    where.instance = instance;
+    String message = found.message.empty() ? String("a mistake ended this method") : String::utf8(found.message.c_str());
+    if (ScriptHost::get()->is_new(where.path + ":" + String::num_int64(where.line) + message)) {
+        Node *node = instance ? Object::cast_to<Node>(instance->owner) : nullptr;
+        String name = node ? String(node->get_name()) : String("a node");
+        String text = vformat("%s:%d: %s (in %s). The script on %s stops here", where.path, where.line, message, where.name, name);
+        _err_print_error(String(where.name).utf8().get_data(), where.path.utf8().get_data(), where.line, text);
+        stop_at_mistake(where, message);
+    }
+}
+
+static Variant invoke(const Library *library, const ScriptInfo &script, void *object, const Method &method, const std::vector<Variant> &args) {
     std::vector<CharString> texts(args.size());
     std::vector<GojoValue> values(args.size());
     for (size_t i = 0; i < args.size(); i++) {
         values[i] = to_gojo(args[i], method.types[i], texts[i]);
     }
     GojoValue ret{};
-    library->call(script, object, method.index, values.data(), int32_t(values.size()), &ret);
+    struct Call {
+        const Library *library;
+        int32_t script;
+        void *object;
+        int32_t method;
+        const GojoValue *args;
+        int32_t count;
+        GojoValue *ret;
+    } call{ library, script.index, object, method.index, values.data(), int32_t(values.size()), &ret };
+    int before = running_methods();
+    std::string said;
+    if (!run_safely([](void *data) {
+            Call &c = *static_cast<Call *>(data);
+            c.library->call(c.script, c.object, c.method, c.args, c.count, c.ret);
+        }, &call, said)) {
+        report_mistake(script, method, said);
+        methods_ended(before);
+        return nothing_from(method);
+    }
     return take(ret);
 }
 
@@ -463,30 +550,30 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
     if (busy() && repeats) {
         *repeats = false;
         repeats = nullptr;
-        return invoke(ScriptHost::get()->current_library(), info->index, data, method, args);
+        return invoke(ScriptHost::get()->current_library(), *info, data, method, args);
     }
     if (busy()) {
         bool local = method.rpc.call_local && in_local_rpc(owner);
         if (!method.returns.nothing() && !local) {
             ERR_PRINT(vformat("%s was called while res://%s was busy, so it can't give a result", method.name, info->path));
-            return UtilityFunctions::type_convert(Variant(), method.returns.type);
+            return nothing_from(method);
         }
         waiting.push_back({ method.name, args, false, local });
         return Variant();
     }
     // The script may free or replace itself while it runs, so nothing of this is touched afterwards if it did.
     const Library *library = ScriptHost::get()->current_library();
-    int32_t index = info->index;
+    const ScriptInfo &script_info = *info;
     void *object = data;
     bool gone = false;
     deleted = &gone;
-    Frame frame{ this, frames };
+    Frame frame{ this, frames, object };
     frames = &frame;
-    Variant result = invoke(library, index, object, method, args);
+    Variant result = invoke(library, script_info, object, method, args);
     // What was called in the meantime always ends, but these calls may cause more, and so on.
     static const size_t MOST = 100000;
     size_t left = waiting.size() + MOST;
-    while (!gone && !waiting.empty()) {
+    while (!gone && !stopped && !waiting.empty()) {
         WaitingCall next = std::move(waiting.front());
         waiting.pop_front();
         if (!next.sets && left-- == 0) {
@@ -510,7 +597,7 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
                 }
                 repeats = &waits;
                 node->callv("rpc_id", all);
-                if (gone) {
+                if (gone || stopped) {
                     break;
                 }
                 repeats = nullptr;
@@ -518,14 +605,16 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
             if (!waits) {
                 continue;
             }
-            invoke(library, index, object, *m, next.args);
+            invoke(library, script_info, object, *m, next.args);
         }
     }
     frames = frame.before;
-    if (gone) {
-        library->destroy(index, object);
-    } else {
+    if (!gone) {
         deleted = nullptr;
+        repeats = nullptr;
+    } else if (!frame.ended) {  // or else see abandon()
+        NotSafely outside;
+        library->destroy(script_info.index, object);
     }
     return result;
 }

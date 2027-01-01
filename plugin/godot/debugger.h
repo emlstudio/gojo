@@ -18,5 +18,13 @@ int running_methods();
 RunningMethod running_method(int level);
 // Has every breakpoint looked up again. Call between frames, and when a script library closes.
 void forget_breakpoints();
+// The variables of running_method(0) while the game is stopped at a breakpoint. Nothing knows those of the others.
+const std::vector<std::pair<godot::String, godot::Variant>> &running_variables();
+// Forgets the methods after the first `count`, which a mistake has ended.
+void methods_ended(int count);
+// Stops the game at a mistake in a method, if it runs in Godot's debugger.
+void stop_at_mistake(const RunningMethod &where, const godot::String &message);
+// Why the game is stopped.
+godot::String reason_to_stop();
 
 }  // namespace gojo

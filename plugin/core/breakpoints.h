@@ -5,4 +5,7 @@
 // stop there. Each method's body goes in a `with`, which follows what is running. Lines keep their
 // numbers where that is possible: blocks such as `if` need a line before them, and the next empty line
 // makes up for it.
-std::string with_breakpoints(const std::string &path, const std::string &text);
+//
+// With `variables`, the calls pass on the method's variables. Mojo refuses one that may have no value there,
+// so only those are passed that surely have one.
+std::string with_breakpoints(const std::string &path, const std::string &text, bool variables = true);

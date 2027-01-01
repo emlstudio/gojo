@@ -36,6 +36,7 @@ struct Api {
     std::unordered_map<std::string, TypeInfo> types;
     std::vector<Member> functions;
     std::map<std::string, std::vector<std::string>> modules;  // names in std.math and so on; functions end in (
+    std::map<std::string, Api> project;  // what the project's own modules declare, such as game.scripts.player
 };
 
 // Splits at commas that aren't inside brackets or quotes.
@@ -49,11 +50,14 @@ void read_api(Api &api, const std::string &code);
 // Adds the types in game/nodes.mojo, instead of those from before.
 void read_nodes(Api &api, const std::string &code);
 
+// Adds the project's files, as their paths in it and their code, instead of those from before.
+void read_project(Api &api, const std::vector<std::pair<std::string, std::string>> &files);
+
 struct Completion {
     std::vector<Suggestion> suggestions;
     std::string hint;                        // the call around the cursor, such as move(offset: Vector2)
     size_t argument = 0, argument_end = 0;   // which part of the hint is being typed
 };
 
-// `cursor` is a place in `code`, in bytes.
-Completion complete(const Api &api, const std::string &code, size_t cursor);
+// `cursor` is a place in `code`, in bytes, and `path` says where the code is in the project.
+Completion complete(const Api &api, const std::string &code, size_t cursor, const std::string &path = "");

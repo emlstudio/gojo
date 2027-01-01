@@ -30,28 +30,75 @@ def destroy[T: Script](instance: Address):
     typed.unsafe_free()
 
 
-def get[T: Script](instance: Address, field: Int32, out_value: Address) -> UInt8:
-    ref script = at[T](instance)[]
+# A script's fields, and in them those of the project's own structs. A field's number is its place in the
+# script, and in a struct that of the struct's field and (its own place + 1) * 1024, or * 1024 * 1024 one
+# struct further in. Its name is like a path: stats/health.
+def is_own[F: AnyType]() -> Bool:
+    """Whether the project has declared the type."""
+    return String(reflect[F].name()).startswith("game.")
+
+
+def number(i: Int, inside: Int, depth: Int) -> Int:
+    return i if depth == 0 else inside + (i + 1) * 1024**depth
+
+
+def get_in[T: AnyType, inside: Int, depth: Int](value: T, field: Int, out_value: Address) -> Bool:
     comptime for i in range(reflect[T].field_count()):
-        comptime if field_type[reflect[T].field_types()[i]]() != 0 and i != reflect[T].field_index["node"]():
-            if Int(field) == i:
-                at[Text](out_value)[] = store_field(reflect[T].field_ref[i](script))
-                return 1
-    return 0
+        comptime F = reflect[T].field_types()[i]
+        comptime here = number(i, inside, depth)
+        comptime if depth == 0 and reflect[T].field_names()[i] == "node":
+            pass
+        elif field_type[F]() != 0:
+            if field == here:
+                at[Text](out_value)[] = store_field(reflect[T].field_ref[i](value))
+                return True
+        elif depth < 2 and is_own[F]():
+            if get_in[F, here, depth + 1](reflect[T].field_ref[i](value), field, out_value):
+                return True
+    return False
+
+
+def set_in[T: AnyType, inside: Int, depth: Int](mut value: T, field: Int, new: Text) -> Bool:
+    comptime for i in range(reflect[T].field_count()):
+        comptime F = reflect[T].field_types()[i]
+        comptime here = number(i, inside, depth)
+        comptime if depth == 0 and reflect[T].field_names()[i] == "node":
+            pass
+        elif field_type[F]() != 0:
+            if field == here:
+                if new.type != field_type[F]():
+                    return False
+                load_field(reflect[T].field_ref[i](value), new)
+                return True
+        elif depth < 2 and is_own[F]():
+            if set_in[F, here, depth + 1](reflect[T].field_ref[i](value), field, new):
+                return True
+    return False
+
+
+def describe_in[T: AnyType, inside: Int, depth: Int](value: T, path: String, hidden: Bool, mut fields: String):
+    comptime for i in range(reflect[T].field_count()):
+        comptime F = reflect[T].field_types()[i]
+        comptime here = number(i, inside, depth)
+        comptime field_name = reflect[T].field_names()[i]
+        var hides = hidden or String(field_name).startswith("_")
+        comptime if depth == 0 and field_name == "node":
+            pass
+        elif field_type[F]() != 0:
+            if fields.byte_length() > 0:
+                fields += ", "
+            fields += String('{"index": ', here, ', "name": "', path, field_name, '", "type": "', field_type_name[F](), '"')
+            fields += String(', "default": ', field_json(reflect[T].field_ref[i](value)), ', "hidden": ', "true" if hides else "false", "}")
+        elif depth < 2 and is_own[F]():
+            describe_in[F, here, depth + 1](reflect[T].field_ref[i](value), String(path, field_name, "/"), hides, fields)
+
+
+def get[T: Script](instance: Address, field: Int32, out_value: Address) -> UInt8:
+    return 1 if get_in[T, 0, 0](at[T](instance)[], Int(field), out_value) else 0
 
 
 def set[T: Script](instance: Address, field: Int32, in_value: Address) -> UInt8:
-    ref script = at[T](instance)[]
-    var value = at[Text](in_value)[]
-    comptime for i in range(reflect[T].field_count()):
-        comptime type = field_type[reflect[T].field_types()[i]]()
-        comptime if type != 0 and i != reflect[T].field_index["node"]():
-            if Int(field) == i:
-                if value.type != type:
-                    return 0
-                load_field(reflect[T].field_ref[i](script), value)
-                return 1
-    return 0
+    return 1 if set_in[T, 0, 0](at[T](instance)[], Int(field), at[Text](in_value)[]) else 0
 
 
 def describe[T: Script](path: String, calls: String) -> String:
@@ -62,15 +109,7 @@ def describe[T: Script](path: String, calls: String) -> String:
     comptime name = reflect[T].base_name()
     comptime base = reflect[reflect[T].field_types()[node_index]].base_name()
     var fields = String()
-    comptime for i in range(reflect[T].field_count()):
-        comptime F = reflect[T].field_types()[i]
-        comptime if field_type[F]() != 0 and i != reflect[T].field_index["node"]():
-            comptime field_name = reflect[T].field_names()[i]
-            var hidden = "true" if String(field_name).startswith("_") else "false"
-            if fields.byte_length() > 0:
-                fields += ", "
-            fields += String('{"index": ', i, ', "name": "', field_name, '", "type": "', field_type_name[F](), '"')
-            fields += String(', "default": ', field_json(reflect[T].field_ref[i](script)), ', "hidden": ', hidden, "}")
+    describe_in[T, 0, 0](script, "", False, fields)
     var out = String('{"path": ', quoted(path), ', "name": "', name, '", "base": "', base)
     return out + '", "fields": [' + fields + "], " + calls + "}"
 

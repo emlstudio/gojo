@@ -296,6 +296,52 @@ void read_nodes(Api &api, const string &code) {
     }
 }
 
+static bool ends_with(string_view s, string_view end) { return s.size() >= end.size() && s.substr(s.size() - end.size()) == end; }
+
+static string module_at(const string &path) {
+    string module = "game." + path.substr(0, path.rfind(".mojo"));
+    std::replace(module.begin(), module.end(), '/', '.');
+    return ends_with(module, ".__init__") ? module.substr(0, module.size() - 9) : module;
+}
+
+void read_project(Api &api, const std::vector<std::pair<string, string>> &files) {
+    for (const auto &old : api.project) {
+        api.modules.erase(old.first);
+    }
+    api.project.clear();
+    for (const auto &[path, code] : files) {
+        string module = module_at(path);
+        Api &read = api.project[module];
+        read_api(read, code);
+        std::vector<string> &names = api.modules[module];
+        for (auto &[name, type] : read.types) {
+            names.push_back(name);
+        }
+        for (const Member &f : read.functions) {
+            names.push_back(f.name + "(");
+        }
+        for (string_view line : lines_of(code)) {
+            if (starts(line, "comptime ")) {
+                names.emplace_back(line.substr(9, word_end(line, 9) - 9));
+            }
+        }
+        names.erase(std::remove_if(names.begin(), names.end(), [](const string &name) { return name.empty() || name[0] == '_' || name == "main("; }), names.end());
+    }
+}
+
+// The full name of a module as written in an import: `.lib` is next to the file at `path`.
+static string full_module(string_view written, const string &path) {
+    size_t dots = std::min(written.find_first_not_of('.'), written.size());
+    if (dots == 0 || path.empty()) {
+        return string(written);
+    }
+    string folder = module_at(path);
+    for (size_t i = 0; i < dots; i++) {
+        folder = folder.substr(0, folder.rfind('.'));
+    }
+    return folder + (dots < written.size() ? "." : "") + string(written.substr(dots));
+}
+
 // --- Working out types
 
 namespace {
@@ -310,9 +356,12 @@ struct Value {
 
 class Reader {
 public:
-    Reader(const Api &api, const string &code, size_t cursor)
+    Reader(const Api &api, const string &code, size_t cursor, const string &path)
         : api(api), lines(lines_of(code)) {
         read_api(script, code);
+        for (string_view line : lines) {
+            add_import(line, path);
+        }
         row = size_t(std::count(code.begin(), code.begin() + long(cursor), '\n'));
         // The def and struct around the cursor.
         size_t indent = indent_of(lines[row]);
@@ -335,6 +384,43 @@ public:
             }
             if (indent == 0 && i != row) {
                 break;
+            }
+        }
+    }
+
+    // Adds what a line imports from the project's own modules, as if the script had it.
+    void add_import(string_view line, const string &path) {
+        size_t import = line.find(" import ");
+        if (!starts(line, "from ") || import == string_view::npos) {
+            return;
+        }
+        auto found = api.project.find(full_module(trim(line.substr(5, import - 5)), path));
+        if (found == api.project.end()) {
+            return;
+        }
+        const Api &module = found->second;
+        for (auto [name, type] : module.types) {  // the others too, because its methods may return them
+            type.is_script = true;
+            script.types.emplace(name, std::move(type));
+        }
+        for (string_view name : split(line.substr(import + 8, line.find('#') - import - 8))) {
+            size_t as = name.find(" as ");
+            string own(trim(name.substr(0, as))), here(as == string_view::npos ? name : trim(name.substr(as + 4)));
+            auto type = module.types.find(own);
+            if (type != module.types.end()) {
+                script.types.insert_or_assign(here, type->second);
+            }
+            for (Member f : module.functions) {
+                if (f.name == own || (own == "*" && f.name[0] != '_')) {
+                    f.name = own == "*" ? f.name : here;
+                    f.line = 0;
+                    script.functions.push_back(std::move(f));
+                }
+            }
+        }
+        if (trim(line.substr(import + 8)) == "*") {
+            for (const auto &[name, type] : module.types) {
+                script.types.insert_or_assign(name, type);
             }
         }
     }
@@ -674,9 +760,8 @@ static bool fits(string_view typed, string_view name) {
     return i == typed.size();
 }
 
-static bool ends_with(string_view s, string_view end) { return s.size() >= end.size() && s.substr(s.size() - end.size()) == end; }
 
-Completion complete(const Api &api, const string &code, size_t cursor) {
+Completion complete(const Api &api, const string &code, size_t cursor, const string &path) {
     Completion out;
     if (cursor > code.size()) {
         return out;
@@ -731,7 +816,7 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
         size_t import = left.find(" import");
         if (starts(left, "from ") && import != string_view::npos) {
             string module(trim(left.substr(5, import - 5)));
-            auto found = api.modules.find(module);
+            auto found = api.modules.find(full_module(module, path));
             if (module == "godot") {
                 add_types(api);
             } else if (found != api.modules.end()) {
@@ -747,8 +832,19 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
                     add(Suggestion::Word, module.first.substr(4), module.first.substr(4));
                 }
             }
-        } else if (ends_with(left, "game.")) {
-            add(Suggestion::Word, "nodes", "nodes");
+        } else if (ends_with(left, ".")) {  // a folder or file of the project
+            string written(trim(left.substr(left.rfind(' ') + 1)));
+            bool only_dots = written.find_first_not_of('.') == string::npos;
+            string folder = full_module(only_dots ? written : written.substr(0, written.size() - 1), path) + ".";
+            if (folder == "game.") {
+                add(Suggestion::Word, "nodes", "nodes");  // which the first build makes
+            }
+            for (const auto &module : api.modules) {
+                if (starts(module.first, folder)) {
+                    string name = module.first.substr(folder.size(), module.first.find('.', folder.size()) - folder.size());
+                    add(Suggestion::Word, name, name);
+                }
+            }
         } else if (left == "from" || left == "import") {
             add(Suggestion::Word, "game", "game");
             add(Suggestion::Word, "godot", "godot");
@@ -757,7 +853,7 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
         return out;
     }
 
-    Reader reader(api, code, cursor);
+    Reader reader(api, code, cursor, path);
 
     // A new name. These are the methods that Godot calls.
     size_t last_start = left.size();
@@ -892,7 +988,7 @@ Completion complete(const Api &api, const string &code, size_t cursor) {
         }
         size_t import = text.find(" import ");
         if (starts(text, "from ") && import != string_view::npos) {
-            auto module = api.modules.find(string(trim(text.substr(5, import - 5))));
+            auto module = api.modules.find(full_module(trim(text.substr(5, import - 5)), path));
             for (string_view name : split(text.substr(import + 8, text.find('#') - import - 8))) {
                 size_t as = name.find(" as ");
                 string plain(as == string_view::npos ? name : trim(name.substr(as + 4)));

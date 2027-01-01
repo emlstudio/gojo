@@ -2,7 +2,9 @@
 
 #include "gojo_abi.h"
 
+#include <algorithm>
 #include <regex>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -93,7 +95,142 @@ static bool opens_block(const std::string &code) {
     return last != std::string::npos && code[last] == ':';
 }
 
-std::string with_breakpoints(const std::string &path, const std::string &text) {
+// The parts between the commas that aren't in brackets.
+static std::vector<std::string> split(const std::string &code) {
+    std::vector<std::string> parts(1);
+    int depth = 0;
+    for (char c : code) {
+        depth += c == '(' || c == '[' || c == '{' ? 1 : c == ')' || c == ']' || c == '}' ? -1 : 0;
+        if (c == ',' && depth == 0) {
+            parts.emplace_back();
+        } else {
+            parts.back() += c;
+        }
+    }
+    return parts;
+}
+
+namespace {
+
+// The variables of a method that surely have a value where the reader is.
+class Variables {
+public:
+    // `code` is what follows the opening bracket of the method's parameters.
+    explicit Variables(const std::string &code) {
+        size_t end = 0;
+        for (int depth = 1; end < code.size(); end++) {
+            depth += code[end] == '(' || code[end] == '[' || code[end] == '{' ? 1 : code[end] == ')' || code[end] == ']' || code[end] == '}' ? -1 : 0;
+            if (depth == 0) {
+                break;
+            }
+        }
+        static const std::regex parameter(R"(\s*(?:(?:mut|read|var|owned|ref(?:\s*\[.*?\])?)\s+)?(\w+)\s*(?:[:=][^]*)?)");
+        std::smatch m;
+        for (const std::string &part : split(code.substr(0, end))) {
+            if (std::regex_match(part, m, parameter) && m[1] != "self") {
+                known.push_back({ m[1], 0 });
+            }
+        }
+    }
+
+    // Before a statement. `body` has the code of the block that it is the head of, if it is one.
+    void enter(const Statement &s, const std::vector<std::string> &body) {
+        known.erase(std::remove_if(known.begin(), known.end(), [&](const Variable &v) { return v.indent > s.indent.size(); }), known.end());
+        std::string word = first_word(s.code);
+        if (word == "for" || word == "while") {  // the block may run again after giving one away
+            for (const std::string &code : body) {
+                forget_given(code);
+            }
+        }
+    }
+
+    // After a statement, or in the block that it is the head of.
+    void leave(const Statement &s) {
+        static const std::regex each(R"(for\s+(.*?)\s+in\b)"), as(R"(\bas\s+(\w+))"), caught(R"(except\s+(\w+))");
+        forget_given(s.code);
+        std::string word = first_word(s.code);
+        std::smatch m;
+        size_t inside = s.indent.size() + 1;
+        if (word == "for" && std::regex_search(s.code, m, each, std::regex_constants::match_continuous)) {
+            add(m[1], inside);
+        } else if (word == "except" && std::regex_search(s.code, m, caught, std::regex_constants::match_continuous)) {
+            add(m[1], inside);
+        } else if (word == "with") {
+            for (auto i = std::sregex_iterator(s.code.begin(), s.code.end(), as); i != std::sregex_iterator(); ++i) {
+                add((*i)[1], inside);
+            }
+        } else if (word != "ref") {  // what a `ref` is of may be gone by the next line
+            add(assigned(s.code), s.indent.size());
+        }
+    }
+
+    std::string stop(size_t line) const {
+        std::string names, values;
+        for (const Variable &v : known) {
+            names += (names.empty() ? "" : ",") + v.name;
+            values += ", " + v.name;
+        }
+        return "gojo_here.stop" + (names.empty() ? "" : "[\"" + names + "\"]") + "(" + std::to_string(line) + values + ")";
+    }
+
+private:
+    struct Variable {
+        std::string name;
+        size_t indent;  // of the block it belongs to
+    };
+    std::vector<Variable> known;
+
+    void add(const std::string &names, size_t indent) {
+        static const std::regex name(R"(\s*(?:(?:var|ref|mut)\s+)?(\w+)\s*)");
+        std::vector<std::string> found;
+        std::smatch m;
+        for (const std::string &part : split(names)) {
+            if (!std::regex_match(part, m, name)) {
+                return;
+            }
+            found.push_back(m[1]);
+        }
+        for (const std::string &n : found) {
+            bool is_known = std::any_of(known.begin(), known.end(), [&](const Variable &v) { return v.name == n; });
+            if (n != "_" && !is_known && !isdigit((unsigned char)(n[0]))) {
+                known.push_back({ n, indent });
+            }
+        }
+    }
+
+    // What is on the left of a statement's `=`, without its type.
+    static std::string assigned(const std::string &code) {
+        int depth = 0;
+        size_t type = std::string::npos;
+        for (size_t i = 0; i < code.size(); i++) {
+            char c = code[i];
+            depth += c == '(' || c == '[' || c == '{' ? 1 : c == ')' || c == ']' || c == '}' ? -1 : 0;
+            if (depth > 0) {
+                continue;
+            }
+            if (c == ':' && type == std::string::npos) {
+                type = i;
+            } else if (c == '=') {
+                bool compares = (i + 1 < code.size() && code[i + 1] == '=') || (i > 0 && strchr("<>!:+-*/%&|^@", code[i - 1]));
+                return compares ? "" : code.substr(0, std::min(type, i));
+            }
+        }
+        return "";
+    }
+
+    // `x^` gives x away, and so does `x.part^` for a part of it. In `x ^ y` something follows.
+    void forget_given(const std::string &code) {
+        static const std::regex given(R"(\b([A-Za-z_]\w*)(?:\.\w+|\[[^\]]*\])*\s*\^\s*(?=$|(?:if|else|and|or)\b|[^\w\s=(\-~\"']))");
+        for (auto i = std::sregex_iterator(code.begin(), code.end(), given); i != std::sregex_iterator(); ++i) {
+            std::string name = (*i)[1];
+            known.erase(std::remove_if(known.begin(), known.end(), [&](const Variable &v) { return v.name == name; }), known.end());
+        }
+    }
+};
+
+}  // namespace
+
+std::string with_breakpoints(const std::string &path, const std::string &text, bool variables) {
     static const std::regex script(R"(\((.*[^\w])?(Tool)?Script\b)");
     static const std::regex method(R"(def\s+(\w+)\s*(\[.*?\])?\s*\(\s*((mut|read|ref)\s+)?(self\b)?)");
     static const std::regex block(R"((if|while|for|try|with|def|struct|trait|comptime\s+(if|for))\b)");
@@ -140,6 +277,7 @@ std::string with_breakpoints(const std::string &path, const std::string &text) {
         }
         std::string name = m[1], self = in_script && m[5].matched && !head.indent.empty() ? ", self" : "";
         copy(head.last + 1, "");
+        Variables known(variables ? head.code.substr(head.code.find('(', size_t(m.position(0)) + (m[2].matched ? size_t(m.position(2) + m.length(2)) : 0)) + 1) : ")");
 
         std::string deeper;    // what the body's lines get in front
         std::string inner;     // the indent of a function inside this one
@@ -156,8 +294,15 @@ std::string with_breakpoints(const std::string &path, const std::string &text) {
                 deeper = line.indent.find('\t') != std::string::npos ? "\t" : "    ";
             }
             in_inner = in_inner && line.indent.size() > inner.size();
+            if (!in_inner && variables) {
+                std::vector<std::string> body;
+                for (size_t b = s + 1; b < statements.size() && statements[b].indent.size() > line.indent.size(); b++) {
+                    body.push_back(statements[b].code);
+                }
+                known.enter(line, body);
+            }
             if (!in_inner && !decorated && !starts_with(line.code, no_stop)) {
-                std::string stop = deeper + line.indent + "gojo_here.stop(" + std::to_string(line.first + 1) + ")";
+                std::string stop = deeper + line.indent + known.stop(line.first + 1);
                 if (line.code[0] == '@' || starts_with(line.code, block)) {
                     add(stop);
                 } else {
@@ -167,6 +312,9 @@ std::string with_breakpoints(const std::string &path, const std::string &text) {
                 }
             }
             if (!in_inner) {
+                if (variables) {
+                    known.leave(line);
+                }
                 decorated = line.code[0] == '@';
                 if (first_word(line.code) == "def") {
                     in_inner = true;

@@ -89,6 +89,14 @@ func works() -> void:
 	before = frames()
 	check(await until(func(): return frames() > before + 2), "and the old one keeps running")
 
+	var mistake := good.replace('        self.node.set_meta("version", 1)\n', '        var few: List[Int] = [1]\n        self.node.set_meta("version", few[self.size])\n')
+	print("EXPECT_ERROR res://scripts/grid.mojo:%d: index 7 is out of bounds" % (Array(mistake.split("\n")).find_custom(func(line): return "few[self.size]" in line) + 1))
+	save(GRID, mistake)
+	check(await until(func(): before = frames(); await get_tree().process_frame; await get_tree().process_frame; return frames() == before), "a mistake stops a tool script, but not the editor")
+	check(grid.get("size") == 7, "which still shows its fields: %s" % grid.get("size"))
+	save(GRID, good)
+	check(await until(func(): return frames() > before + 2), "and the next save starts it again")
+
 	print("EXPECT_ERROR its script isn't a ToolScript")
 	save(GRID, good.replace("from godot import *\n", "from godot import *\nfrom game.nodes import PlainNode\n").replace('        self.node.set_meta("version", 1)\n', '        if self._frames > 0 and not self.node.has_meta("called"):\n            self.node.set_meta("called", True)\n            self.node.get_node("../Plain").cast[PlainNode]().value().nudge()\n'))
 	save(PLAIN, plain_text + "\n    def nudge(mut self):\n        self.speed += 1\n")

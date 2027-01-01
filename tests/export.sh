@@ -18,7 +18,11 @@ echo "res://addons/gojo/gojo.gdextension" > "$P/.godot/extension_list.cfg"
 sed -i '' 's|^config/name=.*|config/name="Gojo export test"|' "$P/project.godot"
 grep -q import_etc2_astc "$P/project.godot" || printf 'textures/vram_compression/import_etc2_astc=true\n' >> "$P/project.godot"
 sed -i '' 's|^    def ready(mut self):|&\
-        Godot.print("PONG READY")|' "$P/scripts/main.mojo"
+        Godot.print("PONG READY")\
+        Godot.after(0.1, self.node, "oops")|' "$P/scripts/main.mojo"
+# A mistake, which ends this script but not the game.
+awk '/^    def ready\(mut self\):/ { print "    def oops(self):\n        var list: List[Int] = [1]\n        Godot.print(list[self.node.get_child_count() + 500])\n" } { print }' "$P/scripts/main.mojo" > "$P/main.txt"
+mv "$P/main.txt" "$P/scripts/main.mojo"
 sed "s|@TEMPLATE@|$TEMPLATE|" tests/export_presets.cfg > "$P/export_presets.cfg"
 
 # run_app <app> <folder>: runs it moved to that folder, unable to read this repository, Mojo or pixi's cache
@@ -32,7 +36,7 @@ run_app() {
     (cd / && exec sandbox-exec -f "$there/deny.sb" "$bin" --headless --quit-after 300) > "$there/run.txt" 2>&1 &
     app=$!
     # Everything it loaded, apart from macOS's own files. It takes a moment to start.
-    loaded_files() { lsof -a -p $app -d txt -Fn | sed -n 's/^n//p' | grep -vE '^/(usr/|System/|Library/Apple/|private/var/db/)' > "$there/loaded.txt"; }
+    loaded_files() { lsof -a -p $app -d txt -Fn | sed -n 's/^n//p' | grep -vE '^/(usr/|System/|Library/Apple/|private/var/db/|private/var/folders/[^/]+/[^/]+/0/com\.apple\.LaunchServices)' > "$there/loaded.txt"; }
     tries=0
     while [ $tries -lt 100 ] && kill -0 $app 2> /dev/null; do
         loaded_files
@@ -46,7 +50,8 @@ run_app() {
     grep -q "PONG READY" "$there/run.txt" || { cat "$there/run.txt"; echo "FAILED: its scripts didn't run"; return 1; }
     grep -q "Frameworks/game.dylib" "$there/loaded.txt" || { cat "$there/loaded.txt"; echo "FAILED: couldn't see what it loaded"; return 1; }
     ! grep -v "/$2/Pong.app/" "$there/loaded.txt" || { echo "FAILED: it loaded files from outside the app"; return 1; }
-    ! grep -E "^(SCRIPT |USER )?ERROR" "$there/run.txt" || { echo "FAILED: it logged errors"; return 1; }
+    grep -qE "^ERROR: res://scripts/main.mojo:[0-9]+: index 50[0-9] is out of bounds" "$there/run.txt" || { cat "$there/run.txt"; echo "FAILED: it doesn't say where the mistake is"; return 1; }
+    ! grep -E "^(SCRIPT |USER )?ERROR" "$there/run.txt" | grep -vE "is out of bounds|(still in use|were leaked) at exit" || { echo "FAILED: it logged errors"; return 1; }
 }
 
 # export_to <project> <release|debug> <app>: exports without a window, logging beside the app

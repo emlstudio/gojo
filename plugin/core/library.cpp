@@ -1,5 +1,7 @@
 #include "library.h"
 
+#include "crash.h"
+
 #include <dlfcn.h>
 #include <utility>
 
@@ -22,6 +24,7 @@ std::optional<Library> Library::open(const std::string &path, uint64_t expected_
         error = path + " was built for a different version of Gojo";
         return std::nullopt;
     }
+    watch_library(reinterpret_cast<const void *>(library.api_hash));
     return library;
 }
 
@@ -35,6 +38,7 @@ Library &Library::operator=(Library &&other) noexcept {
 
 Library::~Library() {
     if (handle) {
+        forget_library(reinterpret_cast<const void *>(api_hash));
         dlclose(handle);
     }
 }

@@ -132,7 +132,9 @@ Asked for: "Fix all" (Eric, 2027-01-01), after a list of five gaps. Tried first 
 - [x] Task 18: A project setting for rounding as C# and GDScript do, without combining a multiplication and an addition.
 - [x] Task 19: Scripts on resources: freed when nobody uses them, loaded on any thread, kept alive by other scripts.
 - [x] Task 20: Godot's maths for `Rect2`, `Rect2i`, `AABB`, `Plane`, `Color` and `Projection`, color names and HTML codes included.
-- [x] Task 21: A script's signals are properties from GDScript: `ball.hit.connect(...)`.
+- [x] Task 21: A script's signals and methods are properties from GDScript: `ball.hit.connect(...)`, `button.pressed.connect(ball.serve)`.
+  The node's own property of the same name comes first.
+- [x] Task 22: `is_valid`, `get_id` and comparisons for `RID`.
 - [ ] Eric tries it
 
 ## Not planned

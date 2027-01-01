@@ -45,10 +45,14 @@ static GDExtensionBool get_func(GDExtensionScriptInstanceDataPtr p, GDExtensionC
     if (instance->get(name_at(name), *static_cast<Variant *>(ret))) {
         return true;
     }
-    if (!instance->script->_has_script_signal(name_at(name))) {
+    // As in GDScript, signals and methods are there as properties, unless the node has its own of that name.
+    bool is_signal = instance->script->_has_script_signal(name_at(name));
+    const ScriptInfo *info = instance->script->info();
+    if ((!is_signal && !(info && info->find_method(name_at(name)))) ||
+            ClassDBSingleton::get_singleton()->class_get_property_getter(instance->owner->get_class(), name_at(name)) != StringName()) {
         return false;
     }
-    *static_cast<Variant *>(ret) = Signal(instance->owner, name_at(name));
+    *static_cast<Variant *>(ret) = is_signal ? Variant(Signal(instance->owner, name_at(name))) : Variant(Callable(instance->owner, name_at(name)));
     return true;
 }
 

@@ -3475,6 +3475,31 @@ struct RID(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     def __init__(out self):
         self.id = 0
 
+    def is_valid(self) -> Bool:
+        """Whether it has an ID. What that belonged to may be gone."""
+        return self.id != 0
+
+    def get_id(self) -> Int:
+        return Int(self.id)
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.id == other.id
+
+    def __ne__(self, other: Self) -> Bool:
+        return self.id != other.id
+
+    def __lt__(self, other: Self) -> Bool:
+        return self.id < other.id
+
+    def __le__(self, other: Self) -> Bool:
+        return self.id <= other.id
+
+    def __gt__(self, other: Self) -> Bool:
+        return self.id > other.id
+
+    def __ge__(self, other: Self) -> Bool:
+        return self.id >= other.id
+
     @staticmethod
     def _godot_type() -> Int32:
         return 23

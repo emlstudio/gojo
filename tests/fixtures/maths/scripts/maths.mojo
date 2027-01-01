@@ -1035,6 +1035,12 @@ struct Maths(Script):
     def named(self, name: String) -> Color:
         return Color(name)
 
+    def rids(self, a: RID, b: RID) -> List[Bool]:
+        return [a.is_valid(), RID().is_valid(), a == b, a == a, a != b, a < b, a <= b, a > b, a >= b, a <= a]
+
+    def rid_id(self, a: RID) -> Int:
+        return a.get_id()
+
     def no_inverse(self) -> Projection:
         return Projection.ZERO.inverse()
 

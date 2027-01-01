@@ -40,6 +40,10 @@ struct Speaker(Script):
             self.vanish = False
             self.node.get_node("../Bell").cast[Node2D]().value().set_visible(False)
 
+    def rotation(self) -> Int:
+        """Also the name of a property of its node."""
+        return 7
+
     def count(self) -> Int:
         self.scored.emit(5)
         return 7

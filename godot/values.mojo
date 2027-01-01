@@ -116,6 +116,10 @@ struct Vector2(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
         self.x = x.value
         self.y = y.value
 
+    def __init__(out self, cell: Vector2i):
+        self.x = Float32(cell.x)
+        self.y = Float32(cell.y)
+
     def __add__(self, other: Self) -> Self:
         return Self(self.x + other.x, self.y + other.y)
 
@@ -659,7 +663,26 @@ struct Vector3(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
         return 9
 
 
+def divided(a: Int, b: Int) -> Int:
+    """Without what is after the point."""
+    var whole = abs(a) // abs(b)
+    return whole if (a < 0) == (b < 0) else -whole
+
+
+def snapped_int(a: Int, step: Int) -> Int:
+    return a if step == 0 else Int(floor(Float64(a) / Float64(step) + 0.5)) * step
+
+
 struct Vector2i(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
+    comptime ZERO = Self(0, 0)
+    comptime ONE = Self(1, 1)
+    comptime MIN = Self(-2147483648, -2147483648)
+    comptime MAX = Self(2147483647, 2147483647)
+    comptime LEFT = Self(-1, 0)
+    comptime RIGHT = Self(1, 0)
+    comptime UP = Self(0, -1)
+    comptime DOWN = Self(0, 1)
+
     var x: Int32
     var y: Int32
 
@@ -670,6 +693,137 @@ struct Vector2i(Defaultable, ImplicitlyCopyable, Movable, PlainValue):
     def __init__(out self, x: Int, y: Int):
         self.x = Int32(x)
         self.y = Int32(y)
+
+    def __init__(out self, point: Vector2):
+        """Cuts off what is after the point, as Godot does."""
+        self.x = Int32(point.x)
+        self.y = Int32(point.y)
+
+    def __add__(self, other: Self) -> Self:
+        return Self(Int(self.x) + Int(other.x), Int(self.y) + Int(other.y))
+
+    def __iadd__(mut self, other: Self):
+        self = self + other
+
+    def __sub__(self, other: Self) -> Self:
+        return Self(Int(self.x) - Int(other.x), Int(self.y) - Int(other.y))
+
+    def __isub__(mut self, other: Self):
+        self = self - other
+
+    def __mul__(self, other: Self) -> Self:
+        return Self(Int(self.x) * Int(other.x), Int(self.y) * Int(other.y))
+
+    def __imul__(mut self, other: Self):
+        self = self * other
+
+    def __mul__(self, scale: Int) -> Self:
+        return Self(Int(self.x) * scale, Int(self.y) * scale)
+
+    def __rmul__(self, scale: Int) -> Self:
+        return self * scale
+
+    def __imul__(mut self, scale: Int):
+        self = self * scale
+
+    def __mul__(self, scale: Float64) -> Vector2:
+        return Vector2(self) * scale
+
+    def __truediv__(self, other: Self) -> Self:
+        """Towards zero, unlike Mojo's `//`."""
+        return Self(divided(Int(self.x), Int(other.x)), divided(Int(self.y), Int(other.y)))
+
+    def __truediv__(self, by: Int) -> Self:
+        return self / Self(by, by)
+
+    def __truediv__(self, by: Float64) -> Vector2:
+        return Vector2(self) / by
+
+    def __itruediv__(mut self, other: Self):
+        self = self / other
+
+    def __itruediv__(mut self, by: Int):
+        self = self / by
+
+    def __mod__(self, other: Self) -> Self:
+        """With the sign of this vector, unlike Mojo's `%` for numbers."""
+        return self - self / other * other
+
+    def __mod__(self, by: Int) -> Self:
+        return self % Self(by, by)
+
+    def __neg__(self) -> Self:
+        return Self(-Int(self.x), -Int(self.y))
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.x == other.x and self.y == other.y
+
+    def __ne__(self, other: Self) -> Bool:
+        return not self == other
+
+    def __lt__(self, other: Self) -> Bool:
+        """By x, and then by y, as Godot sorts them."""
+        return self.y < other.y if self.x == other.x else self.x < other.x
+
+    def __le__(self, other: Self) -> Bool:
+        return self < other or self == other
+
+    def __gt__(self, other: Self) -> Bool:
+        return other < self
+
+    def __ge__(self, other: Self) -> Bool:
+        return other <= self
+
+    def length_squared(self) -> Int:
+        return Int(self.x) * Int(self.x) + Int(self.y) * Int(self.y)
+
+    def length(self) -> Float64:
+        return sqrt(Float64(self.length_squared()))
+
+    def distance_squared_to(self, to: Self) -> Int:
+        return (to - self).length_squared()
+
+    def distance_to(self, to: Self) -> Float64:
+        return (to - self).length()
+
+    def aspect(self) -> Float64:
+        return Float64(self.x) / Float64(self.y)
+
+    def max_axis_index(self) -> Int:
+        return 1 if self.x < self.y else 0
+
+    def min_axis_index(self) -> Int:
+        return 0 if self.x < self.y else 1
+
+    def abs(self) -> Self:
+        return Self(abs(Int(self.x)), abs(Int(self.y)))
+
+    def sign(self) -> Self:
+        return Self((1 if self.x > 0 else -1 if self.x < 0 else 0), (1 if self.y > 0 else -1 if self.y < 0 else 0))
+
+    def min(self, with_: Self) -> Self:
+        return Self(min(Int(self.x), Int(with_.x)), min(Int(self.y), Int(with_.y)))
+
+    def mini(self, with_: Int) -> Self:
+        return Self(min(Int(self.x), with_), min(Int(self.y), with_))
+
+    def max(self, with_: Self) -> Self:
+        return Self(max(Int(self.x), Int(with_.x)), max(Int(self.y), Int(with_.y)))
+
+    def maxi(self, with_: Int) -> Self:
+        return Self(max(Int(self.x), with_), max(Int(self.y), with_))
+
+    def clamp(self, min_: Self, max_: Self) -> Self:
+        return self.max(min_).min(max_)
+
+    def clampi(self, min_: Int, max_: Int) -> Self:
+        return self.maxi(min_).mini(max_)
+
+    def snapped(self, step: Self) -> Self:
+        return Self(snapped_int(Int(self.x), Int(step.x)), snapped_int(Int(self.y), Int(step.y)))
+
+    def snappedi(self, step: Int) -> Self:
+        return Self(snapped_int(Int(self.x), step), snapped_int(Int(self.y), step))
 
     @staticmethod
     def _godot_type() -> Int32:

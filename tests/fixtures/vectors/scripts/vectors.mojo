@@ -220,3 +220,79 @@ struct Vectors(Script):
         out /= n + Vector3.ONE
         out /= 2
         return out
+
+    def steps2i(self, a: Vector2i, b: Vector2i) -> Vector2i:
+        var out = a
+        out += b
+        out *= b
+        out -= a
+        out *= 2
+        out /= 3
+        out /= b
+        return out
+
+    def whole2i(self, a: Vector2i, b: Vector2i, c: Vector2i, d: Vector2i) -> List[Int]:
+        return [
+            a.length_squared(),
+            a.distance_squared_to(b),
+            a.max_axis_index(),
+            a.min_axis_index(),
+        ]
+
+    def parts2i(self, a: Vector2i, b: Vector2i, c: Vector2i, d: Vector2i) -> List[Float64]:
+        return [
+            a.length(),
+            a.distance_to(b),
+            a.aspect(),
+        ]
+
+    def cells2i(self, a: Vector2i, b: Vector2i, c: Vector2i, d: Vector2i) -> List[Vector2i]:
+        return [
+            a.sign(),
+            a.abs(),
+            a.clamp(c, d),
+            a.clampi(-2, 3),
+            a.snapped(b),
+            a.snappedi(3),
+            a.min(b),
+            a.mini(1),
+            a.max(b),
+            a.maxi(1),
+            a+b,
+            a-b,
+            a*b,
+            a/b,
+            a%b,
+            a*3,
+            3*a,
+            a/2,
+            a%4,
+            -a,
+            Vector2i(Vector2(a)*0.3),
+            Vector2i.ZERO,
+            Vector2i.ONE,
+            Vector2i.MIN,
+            Vector2i.MAX,
+            Vector2i.LEFT,
+            Vector2i.RIGHT,
+            Vector2i.UP,
+            Vector2i.DOWN,
+        ]
+
+    def tests2i(self, a: Vector2i, b: Vector2i, c: Vector2i, d: Vector2i) -> List[Bool]:
+        return [
+            a==b,
+            a==a,
+            a!=b,
+            a<b,
+            a<=b,
+            a>b,
+            a>=b,
+        ]
+
+    def points2i(self, a: Vector2i, b: Vector2i, c: Vector2i, d: Vector2i) -> List[Vector2]:
+        return [
+            a*0.5,
+            a/0.5,
+            Vector2(a),
+        ]

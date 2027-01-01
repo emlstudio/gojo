@@ -23,6 +23,10 @@ func _initialize() -> void:
 	for a in some3:
 		for b in some3:
 			try3(node, a, b, Vector3(-1, -2, -3), Vector3(3, 1, 2), Vector3(0.6, 0, 0.8), random.randf())
+	for x in range(-4, 5):
+		for y in range(-7, 8, 2):
+			for b: Vector2i in [Vector2i(2, -3), Vector2i(-5, 1), Vector2i(x if x else 1, y), Vector2i(7, 7)]:
+				try2i(node, Vector2i(x, y), b, Vector2i(-2, -1), Vector2i(3, 4))
 	print("ok: " if failed == 0 else "FAILED: ", "vectors give what Godot's give, except in ", failed)
 	print("TEST DONE")
 	quit()
@@ -215,6 +219,66 @@ func try3(node: Node, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3
 		["a<=a", a<=a],
 	])
 	compare("steps3", [node.steps3(a, b, c, d, n, w)], [["steps", (a + b - c) * w * d / (n + Vector3.ONE) / 2]])
+
+
+func try2i(node: Node, a: Vector2i, b: Vector2i, c: Vector2i, d: Vector2i) -> void:
+	compare("whole2i %s %s" % [a, b], node.whole2i(a, b, c, d), [
+		["a.length_squared()", a.length_squared()],
+		["a.distance_squared_to(b)", a.distance_squared_to(b)],
+		["a.max_axis_index()", a.max_axis_index()],
+		["a.min_axis_index()", a.min_axis_index()],
+	])
+	compare("parts2i %s %s" % [a, b], node.parts2i(a, b, c, d), [
+		["a.length()", a.length()],
+		["a.distance_to(b)", a.distance_to(b)],
+		["a.aspect()", a.aspect()],
+	])
+	compare("cells2i %s %s" % [a, b], node.cells2i(a, b, c, d), [
+		["a.sign()", a.sign()],
+		["a.abs()", a.abs()],
+		["a.clamp(c,d)", a.clamp(c, d)],
+		["a.clampi(-2,3)", a.clampi(-2, 3)],
+		["a.snapped(b)", a.snapped(b)],
+		["a.snappedi(3)", a.snappedi(3)],
+		["a.min(b)", a.min(b)],
+		["a.mini(1)", a.mini(1)],
+		["a.max(b)", a.max(b)],
+		["a.maxi(1)", a.maxi(1)],
+		["a+b", a+b],
+		["a-b", a-b],
+		["a*b", a*b],
+		["a/b", a/b],
+		["a%b", a%b],
+		["a*3", a*3],
+		["3*a", 3*a],
+		["a/2", a/2],
+		["a%4", a%4],
+		["-a", -a],
+		["Vector2i(Vector2(a)*0.3)", Vector2i(Vector2(a)*0.3)],
+		["Vector2i.ZERO", Vector2i.ZERO],
+		["Vector2i.ONE", Vector2i.ONE],
+		["Vector2i.MIN", Vector2i.MIN],
+		["Vector2i.MAX", Vector2i.MAX],
+		["Vector2i.LEFT", Vector2i.LEFT],
+		["Vector2i.RIGHT", Vector2i.RIGHT],
+		["Vector2i.UP", Vector2i.UP],
+		["Vector2i.DOWN", Vector2i.DOWN],
+	])
+	compare("tests2i %s %s" % [a, b], node.tests2i(a, b, c, d), [
+		["a==b", a==b],
+		["a==a", a==a],
+		["a!=b", a!=b],
+		["a<b", a<b],
+		["a<=b", a<=b],
+		["a>b", a>b],
+		["a>=b", a>=b],
+	])
+	compare("points2i %s %s" % [a, b], node.points2i(a, b, c, d), [
+		["a*0.5", a*0.5],
+		["a/0.5", a/0.5],
+		["Vector2(a)", Vector2(a)],
+	])
+	compare("steps2i", [node.steps2i(a, b)], [["steps", ((a + b) * b - a) * 2 / 3 / b]])
 
 
 func compare(what: String, got: Array, wanted: Array) -> void:

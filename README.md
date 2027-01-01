@@ -168,8 +168,8 @@ default value, and `is_valid()` tells you beforehand. Reference-counted objects 
 the last handle goes away. `free()` on a node takes effect at the end of the frame.
 
 `Vector2` and `Vector3` have Godot's methods, operators and constants: `way.normalized()`, `a.distance_to(b)`,
-`speed * delta`, `Vector2.UP`. Their `x`, `y` and `z` are `Float32`. `Vector2i`, `Vector3i` and `Vector4` have only their
-parts so far.
+`way * delta`, `Vector2.UP`. Their `x`, `y` and `z` are `Float32`. So has `Vector2i`, for cells of a tile map;
+`Vector3i` and `Vector4` have only their parts so far.
 
 `Basis` gives its axes as `basis.x()`, `basis.y()` and `basis.z()`.
 

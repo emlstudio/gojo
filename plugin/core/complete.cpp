@@ -298,6 +298,28 @@ void read_nodes(Api &api, const string &code) {
 
 static bool ends_with(string_view s, string_view end) { return s.size() >= end.size() && s.substr(s.size() - end.size()) == end; }
 
+std::vector<string> methods_in(const string &code) {
+    Api read;
+    read_api(read, code);
+    std::map<int, string> found;
+    for (const Member &f : read.functions) {
+        found[f.line] = f.name;
+    }
+    for (const auto &[name, type] : read.types) {
+        bool is_script = std::any_of(type.bases.begin(), type.bases.end(), [](const string &base) { return base == "Script" || base == "ToolScript"; });
+        for (const Member &m : type.members) {
+            if (m.kind == Member::Method) {
+                found[m.line] = is_script ? m.name : name + "." + m.name;
+            }
+        }
+    }
+    std::vector<string> names;
+    for (const auto &[line, name] : found) {
+        names.push_back(name + ":" + std::to_string(line));
+    }
+    return names;
+}
+
 static string module_at(const string &path) {
     string module = "game." + path.substr(0, path.rfind(".mojo"));
     std::replace(module.begin(), module.end(), '/', '.');

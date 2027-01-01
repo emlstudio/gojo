@@ -216,6 +216,11 @@ Dictionary GojoLanguage::_validate(const String &script, const String &path, boo
     Dictionary result;
     result["valid"] = errors.is_empty();
     result["errors"] = errors;
+    PackedStringArray functions;  // for the list beside the code
+    for (const std::string &method : methods_in(script.utf8().get_data())) {
+        functions.push_back(String::utf8(method.c_str()));
+    }
+    result["functions"] = functions;
     return result;
 }
 

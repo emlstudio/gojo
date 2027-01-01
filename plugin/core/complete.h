@@ -53,6 +53,10 @@ void read_nodes(Api &api, const std::string &code);
 // Adds the project's files, as their paths in it and their code, instead of those from before.
 void read_project(Api &api, const std::vector<std::pair<std::string, std::string>> &files);
 
+// The functions and methods in some code as "name:line", in their order. Those of structs that aren't
+// scripts are written as Struct.name.
+std::vector<std::string> methods_in(const std::string &code);
+
 struct Completion {
     std::vector<Suggestion> suggestions;
     std::string hint;                        // the call around the cursor, such as move(offset: Vector2)

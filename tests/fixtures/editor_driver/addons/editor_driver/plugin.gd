@@ -48,6 +48,13 @@ func run() -> void:
 	EditorInterface.edit_resource(load(PLAYER))
 	await get_tree().process_frame
 	var page := EditorInterface.get_script_editor().get_current_editor()
+	await until(func(): return not methods().is_empty(), 5.0)
+	var written := []
+	for line in FileAccess.get_file_as_string(PLAYER).split("\n"):
+		if line.strip_edges().begins_with("def "):
+			written.append(line.strip_edges().substr(4).get_slice("(", 0))
+	written.erase("unused")  # the code doesn't build now, and until it does Godot keeps the list from before
+	check(not written.is_empty() and methods() == written, "the list beside the code has the script's methods: %s, not %s" % [methods(), written])
 	var code: CodeEdit = page.get_base_editor() if page else null
 	check(code != null, "a script opens in the Script tab")
 	if code:
@@ -165,6 +172,15 @@ func has_flame() -> bool:
 	var image := theme.get_icon("GojoScript", "EditorIcons").get_image()
 	var middle := image.get_pixel(image.get_width() / 2, image.get_height() / 2)
 	return image.get_width() == roundi(16 * EditorInterface.get_editor_scale()) and middle.a > 0.9 and middle.r > 0.9 and image.get_pixel(0, 0).a == 0.0
+
+
+# What Filter Methods filters.
+func methods() -> Array:
+	for list: ItemList in EditorInterface.get_script_editor().find_children("*", "ItemList", true, false):
+		var names := range(list.item_count).map(func(i): return list.get_item_text(i))
+		if "ready" in names or "process" in names or "physics_process" in names:
+			return names
+	return []
 
 
 func open_player() -> Node:

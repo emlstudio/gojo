@@ -279,3 +279,10 @@ TEST_CASE("vector methods") {
     CHECK(has(in_script("Vector2.|"), "UP"));
     CHECK(has(in_script("Vector3.FOR|"), "FORWARD"));
 }
+
+TEST_CASE("the methods of a file, for the list beside it") {
+    std::string code = "def helper(a: Int):\n    pass\n\n\nstruct Pace:\n    var x: Int\n\n    def twice(self):\n        pass\n\n\n"
+                       "struct Hero(Script):\n    var node: Node\n\n    def __init__(out self):\n        pass\n\n    def ready(\n        mut self):\n        def inner():\n            pass\n\n    @staticmethod\n    def last():\n        pass\n";
+    CHECK(methods_in(code) == std::vector<std::string>{ "helper:1", "Pace.twice:8", "__init__:15", "ready:18", "last:24" });
+    CHECK(methods_in("").empty());
+}

@@ -272,3 +272,10 @@ TEST_CASE("the project's own modules") {
     CHECK(!has(at("import std.math" + rest + "dou|\n"), "doubled"));
     CHECK(!has(at("import std.math" + rest + "To|\n"), "Top"));
 }
+
+TEST_CASE("vector methods") {
+    CHECK(has(in_script("var way = Vector2(1, 2)\n        way.norm|"), "normalized"));
+    CHECK(has(in_script("var way = Vector2(1, 2)\n        way.normalized().dist|"), "distance_to"));
+    CHECK(has(in_script("Vector2.|"), "UP"));
+    CHECK(has(in_script("Vector3.FOR|"), "FORWARD"));
+}

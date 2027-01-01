@@ -167,6 +167,10 @@ Objects are held by ID, not by address. Calling one that has been freed logs an 
 default value, and `is_valid()` tells you beforehand. Reference-counted objects are released when
 the last handle goes away. `free()` on a node takes effect at the end of the frame.
 
+`Vector2` and `Vector3` have Godot's methods, operators and constants: `way.normalized()`, `a.distance_to(b)`,
+`speed * delta`, `Vector2.UP`. Their `x`, `y` and `z` are `Float32`. `Vector2i`, `Vector3i` and `Vector4` have only their
+parts so far.
+
 `Basis` gives its axes as `basis.x()`, `basis.y()` and `basis.z()`.
 
 A few names differ from Godot's: methods that clash with Mojo keywords or with a handle's own

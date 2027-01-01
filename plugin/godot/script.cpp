@@ -5,6 +5,7 @@
 #include "language.h"
 #include "stage.h"
 
+#include <godot_cpp/classes/multiplayer_api.hpp>
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
@@ -289,6 +290,22 @@ TypedArray<Dictionary> GojoScript::_get_script_signal_list() const {
         }
     }
     return list;
+}
+
+Variant GojoScript::_get_rpc_config() const {
+    Dictionary all;
+    const ScriptInfo *i = info();
+    for (const Method &m : i ? i->methods : std::vector<Method>()) {
+        if (m.rpc.on) {
+            Dictionary rpc;
+            rpc["rpc_mode"] = m.rpc.any_peer ? MultiplayerAPI::RPC_MODE_ANY_PEER : MultiplayerAPI::RPC_MODE_AUTHORITY;
+            rpc["call_local"] = m.rpc.call_local;
+            rpc["transfer_mode"] = m.rpc.transfer;
+            rpc["channel"] = m.rpc.channel;
+            all[m.name] = rpc;
+        }
+    }
+    return all;
 }
 
 bool GojoScript::_has_script_signal(const StringName &signal) const {

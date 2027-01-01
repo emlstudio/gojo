@@ -10,6 +10,7 @@ struct WaitingCall {
     godot::StringName method;  // or a field, to be set to the only argument
     std::vector<godot::Variant> args;
     bool sets = false;
+    bool local_rpc = false;  // the script's own part of an rpc() with call_local
 };
 
 // One script attached to one node, in the game, or in the editor if it is a tool script.
@@ -24,6 +25,7 @@ struct GojoInstance {
     bool on_main_thread = true;  // false for a node made on another thread, until Godot calls _ready
     uint8_t called = 0;  // which callbacks Godot was told to call, as bits
     bool late = false;  // in the editor: put on a node that is in the scene already, and not begun yet
+    bool *repeats = nullptr;  // set while Godot makes such a call again, which runs at once
     bool *deleted = nullptr;  // set while a method is running, to notice if it deletes this
     std::deque<WaitingCall> waiting;  // calls made while a method was running
 

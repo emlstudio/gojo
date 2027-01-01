@@ -88,6 +88,8 @@ cp -R tests/fixtures/debug/scripts tests/fixtures/breakpoints/. build/projects/b
 # The game that the editor starts must not open a window. Either of these is enough for that.
 printf '\n[display]\n\ndisplay_server/driver="headless"\ndisplay_server/driver.macos="headless"\n\n[editor]\n\nrun/main_run_args="--headless"\n' >> build/projects/breakpoints/project.godot
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/breakpoints_driver/plugin.cfg")\n' >> build/projects/breakpoints/project.godot
+project net
+cp -R tests/fixtures/net/. build/projects/net/
 project options
 cp -R tests/fixtures/options/. build/projects/options/
 printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/options_driver/plugin.cfg")\n' >> build/projects/options/project.godot
@@ -95,6 +97,7 @@ mkdir -p build/projects/crash
 cp -R tests/fixtures/crash/. build/projects/crash/
 compile build/projects/tools & pids="$pids $!"
 compile build/projects/stale & pids="$pids $!"
+compile build/projects/net & pids="$pids $!"
 compile build/projects/debug breakpoints & pids="$pids $!"
 compile build/projects/options & pids="$pids $!"
 compile build/projects/threads & pids="$pids $!"
@@ -137,6 +140,7 @@ godot_test objects & long="$long $!"
 python3 tests/godot/tools.py build/projects/tools build/projects/crashed & long="$long $!"
 godot_test fields & long="$long $!"
 python3 tests/godot/debug.py build/projects/debug & long="$long $!"
+python3 tests/godot/net.py build/projects/net & long="$long $!"
 python3 tests/godot/run.py 60 build/projects/breakpoints --editor & long="$long $!"
 build/core_tests -ns & pids="$pids $!"
 sh tests/tools.sh & pids="$pids $!"

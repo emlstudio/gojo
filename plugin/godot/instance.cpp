@@ -3,6 +3,7 @@
 #include "host.h"
 #include "language.h"
 
+#include <godot_cpp/classes/multiplayer_api.hpp>
 #include <godot_cpp/classes/canvas_item.hpp>
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/engine.hpp>
@@ -451,13 +452,26 @@ static Variant invoke(const Library *library, int32_t script, void *object, cons
     return take(ret);
 }
 
+// Whether Godot is calling the node's script because of the node's own rpc().
+static bool in_local_rpc(Object *owner) {
+    Node *node = Object::cast_to<Node>(owner);
+    Ref<MultiplayerAPI> multiplayer = node && node->is_inside_tree() ? node->get_multiplayer() : Ref<MultiplayerAPI>();
+    return multiplayer.is_valid() && multiplayer->has_multiplayer_peer() && multiplayer->get_remote_sender_id() == multiplayer->get_unique_id();
+}
+
 Variant GojoInstance::call_method(const Method &method, const std::vector<Variant> &args) {
+    if (busy() && repeats) {
+        *repeats = false;
+        repeats = nullptr;
+        return invoke(ScriptHost::get()->current_library(), info->index, data, method, args);
+    }
     if (busy()) {
-        if (!method.returns.nothing()) {
+        bool local = method.rpc.call_local && in_local_rpc(owner);
+        if (!method.returns.nothing() && !local) {
             ERR_PRINT(vformat("%s was called while res://%s was busy, so it can't give a result", method.name, info->path));
             return UtilityFunctions::type_convert(Variant(), method.returns.type);
         }
-        waiting.push_back({ method.name, args });
+        waiting.push_back({ method.name, args, false, local });
         return Variant();
     }
     // The script may free or replace itself while it runs, so nothing of this is touched afterwards if it did.
@@ -484,6 +498,26 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
         if (next.sets) {
             store(*info->find(next.method), next.args[0]);
         } else if (const Method *m = info->find_method(next.method)) {
+            // Only Godot can set get_remote_sender_id for the call, so it has to make it again.
+            Node *node = next.local_rpc ? Object::cast_to<Node>(owner) : nullptr;
+            bool waits = true;
+            if (node && node->is_inside_tree() && node->get_multiplayer().is_valid() && node->get_multiplayer()->has_multiplayer_peer()) {
+                Array all;
+                all.push_back(node->get_multiplayer()->get_unique_id());
+                all.push_back(next.method);
+                for (const Variant &arg : next.args) {
+                    all.push_back(arg);
+                }
+                repeats = &waits;
+                node->callv("rpc_id", all);
+                if (gone) {
+                    break;
+                }
+                repeats = nullptr;
+            }
+            if (!waits) {
+                continue;
+            }
             invoke(library, index, object, *m, next.args);
         }
     }

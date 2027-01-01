@@ -331,3 +331,35 @@ TEST_CASE("methods with the names that Godot suggests for signals can be called,
     CHECK(stage.files["game/nodes.mojo"].find("def hit(") != std::string::npos);
     CHECK(stage.files["game/nodes.mojo"].find("_on_hit") == std::string::npos);  // it isn't for other scripts
 }
+
+TEST_CASE("@rpc above a method, or behind it, says who else may call it") {
+    std::vector<Diagnostic> warnings;
+    auto found = methods_of("    # @rpc\n    def a(self):\n        pass\n\n    # Fast.\n    # @rpc(\"any_peer\", 'unreliable_ordered', \"call_local\", 3)\n    def b(self):\n        pass\n\n"
+                            "    def c(self):  # @rpc(\"unreliable\")\n        pass\n\n    def d(self):\n        pass  # @rpc of nothing\n", warnings);
+    REQUIRE(found.size() == 4);
+    CHECK(found[0].rpc == Rpc{ true, false, false, 2, 0 });
+    CHECK(found[1].rpc == Rpc{ true, true, true, 1, 3 });
+    CHECK(found[2].rpc == Rpc{ true, false, false, 0, 0 });
+    CHECK(found[3].rpc == Rpc{});
+    CHECK(warnings.empty());
+    Stage stage = make_stage({ { "a.mojo", "struct A(Script):\n    var node: Node2D\n\n    # @rpc(\"any_peer\")\n    def hit(self):\n        pass\n" } });
+    CHECK(stage.files["entry.mojo"].find(R"(\"rpc\": [1, false, 2, 0])") != std::string::npos);
+}
+
+TEST_CASE("an @rpc that can't work is a warning at its line") {
+    std::vector<Diagnostic> warnings;
+    auto found = methods_of("    # @rpc(\"anyone\")\n    def a(self):\n        pass\n\n    # @rpc(\"any_peer\", \"authority\")\n    def b(self):\n        pass\n\n"
+                            "    # @rpc\n    def _c(self):\n        pass\n\n    # @rpc\n    def d(self) raises:\n        pass\n\n    # @rpc\n    var x: Int\n", warnings);
+    CHECK(found.size() == 2);
+    REQUIRE(warnings.size() == 5);
+    std::sort(warnings.begin(), warnings.end(), [](const Diagnostic &a, const Diagnostic &b) { return a.line < b.line; });
+    CHECK(warnings[0].line == 6);
+    CHECK(warnings[0].message == "@rpc doesn't know \"anyone\": it takes \"any_peer\" or \"authority\", \"call_local\" or \"call_remote\", \"reliable\", \"unreliable\" or \"unreliable_ordered\", and a channel's number");
+    CHECK(warnings[1].message == "@rpc takes only one of \"any_peer\" and \"authority\"");
+    CHECK(warnings[2].message == "@rpc does nothing for _c, because names that start with _ are private");
+    CHECK(warnings[3].message == "@rpc does nothing for d, because it raises");
+    CHECK(warnings[4].message == "@rpc isn't above a method, so it does nothing");
+    for (const Diagnostic &w : warnings) {
+        CHECK(w.warning);
+    }
+}

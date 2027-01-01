@@ -1,6 +1,7 @@
 #pragma once
 #include "diagnostics.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,5 +31,17 @@ struct ScriptHead {
     bool tool = false;
     bool global = false;  // in Add Node and New Resource by its name
 };
+
+// Who else in a multiplayer game may call a method, from `# @rpc("any_peer", "call_local")`. The numbers
+// are Godot's TransferMode.
+struct Rpc {
+    bool on = false, any_peer = false, call_local = false;
+    int transfer = 2;  // reliable
+    int channel = 0;
+    bool operator==(const Rpc &o) const { return on == o.on && any_peer == o.any_peer && call_local == o.call_local && transfer == o.transfer && channel == o.channel; }
+};
+
+// By the line of the method.
+std::map<int, Rpc> script_rpcs(const std::string &text, const std::string &script, std::vector<Diagnostic> &warnings);
 
 ScriptHead script_head(const std::string &text);

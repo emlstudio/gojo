@@ -1,5 +1,6 @@
 #include "description.h"
 
+#include <godot_cpp/classes/multiplayer_api.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/global_constants.hpp>
 #include <godot_cpp/classes/json.hpp>
@@ -141,6 +142,10 @@ bool Description::load(const String &file, String &error) {
             static const std::set<String> callbacks = { "ready", "process", "physics_process", "input", "unhandled_input", "gui_input", "draw", "enter_tree", "exit_tree" };
             bool callback = m.get("callback", false) || callbacks.count(name);  // builds of an older Gojo don't say
             Method method{ j, StringName(name), StringName(callback ? "_" + name : name), types_in(m), gojo_type(m["returns"]), int(m["line"]) };
+            Array rpc = m.get("rpc", Array());
+            if (rpc.size() == 4) {
+                method.rpc = { true, int(rpc[0]) == MultiplayerAPI::RPC_MODE_ANY_PEER, bool(rpc[1]), int(rpc[2]), int(rpc[3]) };
+            }
             script.methods.push_back(method);
         }
         Array signals = d["signals"];

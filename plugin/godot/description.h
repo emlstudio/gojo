@@ -1,4 +1,5 @@
 #pragma once
+#include "options.h"
 #include "values.h"
 
 #include <godot_cpp/classes/global_constants.hpp>
@@ -40,6 +41,7 @@ struct Method {
     std::vector<GojoType> types;
     GojoType returns;  // nil if it returns nothing
     int line;
+    Rpc rpc;
 };
 
 struct SignalInfo {

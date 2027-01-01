@@ -216,3 +216,60 @@ ScriptHead script_head(const std::string &text) {
     }
     return head;
 }
+
+// Sets what one word of an @rpc says, or tells why it can't. `taken` has the kinds of words so far.
+static std::string apply(const std::string &word, Rpc &rpc, std::set<std::string> &taken) {
+    std::string kind;
+    if (word == "any_peer" || word == "authority") {
+        rpc.any_peer = word == "any_peer";
+        kind = "\"any_peer\" and \"authority\"";
+    } else if (word == "call_local" || word == "call_remote") {
+        rpc.call_local = word == "call_local";
+        kind = "\"call_local\" and \"call_remote\"";
+    } else if (word == "unreliable" || word == "unreliable_ordered" || word == "reliable") {
+        rpc.transfer = word == "unreliable" ? 0 : word == "unreliable_ordered" ? 1 : 2;
+        kind = "\"reliable\", \"unreliable\" and \"unreliable_ordered\"";
+    } else if (!word.empty() && word.size() < 4 && std::all_of(word.begin(), word.end(), [](unsigned char c) { return isdigit(c); })) {
+        rpc.channel = std::stoi(word);
+        kind = "a channel's number";
+    } else {
+        return "@rpc doesn't know \"" + word + "\": it takes \"any_peer\" or \"authority\", \"call_local\" or \"call_remote\", \"reliable\", \"unreliable\" or \"unreliable_ordered\", and a channel's number";
+    }
+    return taken.insert(kind).second ? "" : kind[0] == 'a' ? "@rpc takes only one channel" : "@rpc takes only one of " + kind;
+}
+
+std::map<int, Rpc> script_rpcs(const std::string &text, const std::string &script, std::vector<Diagnostic> &warnings) {
+    std::map<int, Rpc> rpcs;
+    if (text.find("@rpc") == std::string::npos) {
+        return rpcs;
+    }
+    Api api;
+    read_api(api, text);
+    std::vector<std::string> lines = lines_in(text);
+    std::set<int> used;
+    for (const Member &m : api.types[script].members) {
+        for (const Annotation &a : m.kind == Member::Method ? annotations_of(lines, m.line) : std::vector<Annotation>()) {
+            if (a.name != "rpc") {
+                continue;
+            }
+            used.insert(a.line);
+            Rpc &rpc = rpcs[m.line];
+            rpc = Rpc();
+            rpc.on = true;
+            std::set<std::string> taken;
+            for (const std::string &word : a.arguments) {
+                std::string problem = apply(word, rpc, taken);
+                if (!problem.empty()) {
+                    warnings.push_back({ "", a.line, 1, problem, true });
+                }
+            }
+        }
+    }
+    Annotation a;
+    for (size_t n = 0; n < lines.size(); n++) {
+        if (only_comment(lines[n]) && !used.count(int(n) + 1) && read_annotation(lines[n], int(n) + 1, a) && a.name == "rpc") {
+            warnings.push_back({ "", a.line, 1, "@rpc isn't above a method, so it does nothing", true });
+        }
+    }
+    return rpcs;
+}

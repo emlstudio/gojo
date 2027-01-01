@@ -68,7 +68,7 @@ struct Enemy(Script):
 `# @rpc("any_peer", "call_local", "reliable")` above a method, with GDScript's words. Called with Godot's
 own `self.node.rpc("method", ...)`.
 
-- [ ] Task 7: `@rpc`, tested with two running games
+- [x] Task 7: `@rpc`, tested with two running games
 - [ ] Eric tries it
 
 ## Part 4: Breakpoints

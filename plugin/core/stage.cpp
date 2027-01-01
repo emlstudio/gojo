@@ -73,8 +73,18 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
         }
     }
     std::set<std::string> seen;
+    std::map<int, Rpc> rpcs = script_rpcs(text, script, warnings);
+    auto no_rpc = [&](const Member &m, const std::string &why) {
+        if (rpcs.count(m.line)) {
+            warnings.push_back({ "", m.line, 1, "@rpc does nothing for " + m.name + ", because " + why, true });
+        }
+    };
     for (const Member &m : api.types[script].members) {
-        if (m.kind != Member::Method || m.is_static || (m.name[0] == '_' && !for_signal(m.name))) {
+        if (m.kind != Member::Method) {
+            continue;
+        }
+        if (m.is_static || (m.name[0] == '_' && !for_signal(m.name))) {
+            no_rpc(m, m.is_static ? "it is static" : "names that start with _ are private");
             continue;
         }
         ScriptMethod method{ m.name, {}, {}, m.type == "None" ? "" : m.type, m.line };
@@ -123,10 +133,14 @@ std::vector<ScriptMethod> script_methods(const std::string &text, const std::str
                 }
             }
         } else if (!problem.empty()) {
+            no_rpc(m, problem);
             if (m.name.rfind("on_", 0) == 0 || for_signal(m.name)) {
                 warnings.push_back({ "", m.line, 1, m.name + " can't be called by a signal, because " + problem, true });
             }
             continue;
+        }
+        if (rpcs.count(m.line)) {
+            method.rpc = rpcs[m.line];
         }
         if (seen.insert(m.name).second) {  // of several with one name, calls by name reach the first
             methods.push_back(std::move(method));
@@ -178,7 +192,11 @@ static std::string calls_json(const Entry &script, const Handles &handles) {
     std::string methods, signals;
     for (const ScriptMethod &m : script.methods) {
         methods += std::string(methods.empty() ? "" : ", ") + "{\"name\": \"" + m.name + "\", " + types_json(m.types, handles) + ", \"returns\": \"" +
-                godot_type(m.returns, handles) + "\", \"line\": " + std::to_string(m.line) + (m.callback ? ", \"callback\": true}" : "}");
+                godot_type(m.returns, handles) + "\", \"line\": " + std::to_string(m.line) + (m.callback ? ", \"callback\": true" : "");
+        if (m.rpc.on) {  // Godot's RPCMode first
+            methods += std::string(", \"rpc\": [") + (m.rpc.any_peer ? "1" : "2") + (m.rpc.call_local ? ", true, " : ", false, ") + std::to_string(m.rpc.transfer) + ", " + std::to_string(m.rpc.channel) + "]";
+        }
+        methods += "}";
     }
     for (const ScriptSignal &g : script.signals) {
         signals += std::string(signals.empty() ? "" : ", ") + "{\"name\": \"" + g.name + "\", " + types_json(g.types, handles) + "}";

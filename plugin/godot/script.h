@@ -74,7 +74,7 @@ public:
     godot::TypedArray<godot::StringName> _get_members() const override { return {}; }
     // Until a build says which fields there are, placeholders keep whatever the scene has.
     bool _is_placeholder_fallback_enabled() const override { return info() == nullptr; }
-    godot::Variant _get_rpc_config() const override { return {}; }
+    godot::Variant _get_rpc_config() const override;
 
 protected:
     static void _bind_methods() {}

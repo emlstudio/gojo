@@ -124,6 +124,32 @@ _ = tween.tween_callback(Callable("on_done"))   # a method of this script
 - Godot's global functions are on `Godot`: `Godot.randf_range(1, 2)`, `Godot.push_error("...")`. For
   those Mojo has itself, such as `max` and `sin`, use Mojo's.
 
+## Multiplayer
+
+```mojo
+def host(self):
+    var peer = ENetMultiplayerPeer.new()
+    _ = peer.create_server(7000)                     # create_client("127.0.0.1", 7000) to join
+    self.node.get_multiplayer().set_multiplayer_peer(peer)
+
+def shoot(self):
+    _ = self.node.rpc("hit", 10)                     # or rpc_id(1, "hit", 10), for only the server
+
+# @rpc("any_peer", "call_local")
+def hit(mut self, damage: Int):
+    var sender = self.node.get_multiplayer().get_remote_sender_id()
+```
+
+`# @rpc` above a method, or behind its `def` line, lets the other games call it. It takes GDScript's words,
+in any order: `"any_peer"` or `"authority"`, `"call_local"` or `"call_remote"`, `"reliable"`,
+`"unreliable"` or `"unreliable_ordered"`, and a channel's number. Without any it is GDScript's default: only
+the node's authority, normally the server, may call it, and it isn't called in the game that sends it. The
+rest is Godot's, so [its guide](https://docs.godotengine.org/en/stable/tutorials/networking/high_level_multiplayer.html)
+applies. Every game needs the same `@rpc` methods, so after changing one, start them all again.
+
+With `"call_local"`, the script's own call comes when the method that sent it has ended, like any call to a
+script that is running.
+
 ## The Godot API
 
 `from godot import *` gives you Godot's classes, with the method names from Godot's documentation.

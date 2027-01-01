@@ -29,6 +29,7 @@ struct ScriptMethod {
     std::string returns;             // or empty
     int line = 0;
     bool callback = false;  // Godot itself calls it
+    Rpc rpc;
 };
 
 struct ScriptSignal {

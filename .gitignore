@@ -12,3 +12,8 @@ __pycache__/
 example/addons/gojo/
 pong/addons/gojo/
 compile_commands.json
+/station/
+/ocean/
+/town/
+/tests/ocean/
+/tests/town/

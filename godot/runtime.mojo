@@ -5,7 +5,7 @@ from std.reflection import reflect
 
 from .generated.api_hash import API_HASH
 from .convert import *
-from .host import Address, Text, quoted
+from .host import Address, Handle, Text, quoted
 from .script import Script
 from .signal import attach
 
@@ -15,10 +15,9 @@ def create[T: Script](owner_id: UInt64) -> Address:
     instance.unsafe_write(T())
     comptime index = reflect[T].field_index["node"]()
     ref node = reflect[T].field_ref[index](instance[])
-    var owner = Text()
-    owner.type = TYPE_OBJECT
-    owner.bits = owner_id
-    load_field(node, owner)
+    comptime Node = reflect[T].field_types()[index]
+    comptime if conforms_to(Node, Handle):
+        node = rebind_var[type_of(node)](Node._unowned(owner_id))
     comptime for i in range(reflect[T].field_count()):
         attach(reflect[T].field_ref[i](instance[]), owner_id, reflect[T].field_names()[i])
     return instance.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutAnyOrigin]()

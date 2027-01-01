@@ -163,6 +163,34 @@ TEST_CASE("a method the node already has isn't added to the handle") {
     CHECK(s.files["game/nodes.mojo"].find("def hit(self):") != std::string::npos);
 }
 
+TEST_CASE("a handle has the script's fields") {
+    std::string classes = "# API\n\n\ntrait NodeMethods(Handle):\n\n    def get_name(self) -> String:\n        ...\n\n\nstruct Node(NodeMethods):\n    var id: UInt64\n";
+    Stage s = make_stage({ { "ball.mojo", "from godot import *\nfrom game.nodes import BallNode\nstruct Stats:\n    var deep: Int\nstruct Ball(Script):\n    var node: Node\n    var id: Int\n    var words: List[String]  # all of them\n"
+                                         "    var size: Float32\n    var next: BallNode\n    var hit: Signal[Int]\n    var stats: Stats\n    var _own: Int\n    var get_name: Int\n" } }, ClassList(classes));
+    const std::string &nodes = s.files["game/nodes.mojo"];
+    CHECK(nodes.find("    def __getattr__(self, name: type_of(\"id\")) -> Int:\n") != std::string::npos);
+    CHECK(nodes.find("    def __setattr__(self, name: type_of(\"words\"), value: List[String]):\n") != std::string::npos);
+    CHECK(nodes.find("type_of(\"size\")) -> Float32:") != std::string::npos);
+    CHECK(nodes.find("type_of(\"next\")) -> BallNode:") != std::string::npos);
+    for (const char *name : { "node", "hit", "stats", "deep", "_own", "get_name" }) {
+        CHECK(nodes.find("type_of(\"" + std::string(name) + "\")") == std::string::npos);
+    }
+    REQUIRE(s.errors.size() == 1);
+    CHECK(s.errors[0].message == "get_name is also a method of Node, so other scripts get that one");
+    CHECK(s.errors[0].line == 14);
+    CHECK(s.errors[0].warning);
+}
+
+TEST_CASE("a handle for a script on a resource counts references") {
+    std::string classes = "# API\n\n\nstruct Node(NodeMethods):\n    var id: UInt64\n\n\nstruct Resource(ResourceMethods):\n    var id: UInt64\n\n    def __init__(out self, *, taken: UInt64):\n        self.id = taken\n";
+    Stage s = make_stage({ { "a.mojo", "from godot import *\nstruct A(Script):\n    var node: Node\n" }, { "b.mojo", "from godot import *\nstruct B(Script):\n    var node: Resource\n" } }, ClassList(classes));
+    const std::string &nodes = s.files["game/nodes.mojo"];
+    size_t b = nodes.find("struct BNode(");
+    REQUIRE(b != std::string::npos);
+    CHECK(nodes.find("release(self._gojo_id)") > b);
+    CHECK(nodes.find("release(self._gojo_id)") != std::string::npos);
+}
+
 TEST_CASE("two scripts with one name, and a file in the way of the handles") {
     Stage s = make_stage({ { "a.mojo", BALL }, { "b.mojo", BALL } }, { "Area2D" });
     REQUIRE(s.errors.size() == 1);

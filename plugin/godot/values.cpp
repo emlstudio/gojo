@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <type_traits>
 
 using namespace godot;
 
@@ -333,9 +334,72 @@ uint64_t gojo_host_box_list(const GojoValue *type_name, int64_t size, const void
     Array list = type.array();
     list.resize(count);
     for (int64_t i = 0; i < count; i++) {
-        list[i] = size ? copy_in(type.type, static_cast<const char *>(items) + i * size) : to_variant(static_cast<const GojoValue *>(items)[i]);
+        const char *item = static_cast<const char *>(items) + i * size;
+        if (size == 0) {
+            list[i] = to_variant(static_cast<const GojoValue *>(items)[i]);
+        } else if (size == 4) {  // Int32 or Float32; Godot's own are twice that
+            list[i] = type.type == Variant::INT ? Variant(*reinterpret_cast<const int32_t *>(item)) : Variant(*reinterpret_cast<const float *>(item));
+        } else {
+            list[i] = copy_in(type.type, item);
+        }
     }
     return boxed(list);
+}
+
+// Copies numbers or vectors, which may be of another size.
+template <typename To, typename From>
+static void copy_all(const From *from, void *to, int64_t count) {
+    if constexpr (std::is_same_v<To, From>) {
+        memcpy(to, from, size_t(count) * sizeof(To));
+    } else {
+        for (int64_t i = 0; i < count; i++) {
+            static_cast<To *>(to)[i] = To(from[i]);
+        }
+    }
+}
+
+// Calls `use` with an empty packed array of the type. False if it isn't a packed array, or one of text.
+template <typename Use>
+static bool with_packed(Variant::Type type, Use use) {
+    switch (type) {
+        case Variant::PACKED_BYTE_ARRAY: use(PackedByteArray()); return true;
+        case Variant::PACKED_INT32_ARRAY: use(PackedInt32Array()); return true;
+        case Variant::PACKED_INT64_ARRAY: use(PackedInt64Array()); return true;
+        case Variant::PACKED_FLOAT32_ARRAY: use(PackedFloat32Array()); return true;
+        case Variant::PACKED_FLOAT64_ARRAY: use(PackedFloat64Array()); return true;
+        case Variant::PACKED_VECTOR2_ARRAY: use(PackedVector2Array()); return true;
+        case Variant::PACKED_VECTOR3_ARRAY: use(PackedVector3Array()); return true;
+        case Variant::PACKED_COLOR_ARRAY: use(PackedColorArray()); return true;
+        case Variant::PACKED_VECTOR4_ARRAY: use(PackedVector4Array()); return true;
+        default: return false;
+    }
+}
+
+uint64_t gojo_host_box_packed(int32_t type, int64_t size, const void *items, int64_t count) {
+    uint64_t box = 0;
+    bool numbers = with_packed(Variant::Type(type), [&](auto array) {
+        using Item = std::remove_pointer_t<decltype(array.ptrw())>;
+        array.resize(count);
+        if (count == 0) {
+        } else if constexpr (std::is_integral_v<Item>) {
+            size == 1 ? copy_all<Item>(static_cast<const uint8_t *>(items), array.ptrw(), count)
+                    : size == 4 ? copy_all<Item>(static_cast<const int32_t *>(items), array.ptrw(), count)
+                                : copy_all<Item>(static_cast<const int64_t *>(items), array.ptrw(), count);
+        } else if constexpr (std::is_floating_point_v<Item>) {
+            size == 4 ? copy_all<Item>(static_cast<const float *>(items), array.ptrw(), count) : copy_all<Item>(static_cast<const double *>(items), array.ptrw(), count);
+        } else {
+            copy_all<Item>(static_cast<const Item *>(items), array.ptrw(), count);
+        }
+        box = boxed(array);
+    });
+    if (numbers) {
+        return box;
+    }
+    PackedStringArray texts;
+    for (int64_t i = 0; i < count; i++) {
+        texts.push_back(to_variant(static_cast<const GojoValue *>(items)[i]));
+    }
+    return boxed(texts);
 }
 
 int64_t gojo_host_list_size(uint64_t box) {
@@ -346,10 +410,12 @@ int64_t gojo_host_list_size(uint64_t box) {
     if (value.get_type() == Variant::DICTIONARY) {
         return Dictionary(value).size();
     }
-    if (value.get_type() == Variant::PACKED_VECTOR2_ARRAY) {
-        return PackedVector2Array(value).size();
+    if (value.get_type() == Variant::PACKED_STRING_ARRAY) {
+        return PackedStringArray(value).size();
     }
-    return value.get_type() == Variant::ARRAY || packed_element(value.get_type()) != Variant::NIL ? Array(value).size() : 0;
+    int64_t count = 0;
+    bool packed = with_packed(value.get_type(), [&](auto array) { count = decltype(array)(value).size(); });
+    return packed ? count : value.get_type() == Variant::ARRAY ? Array(value).size() : 0;
 }
 
 void gojo_host_list_read(uint64_t box, const GojoValue *type_name, int64_t size, void *items, int64_t count) {
@@ -358,12 +424,18 @@ void gojo_host_list_read(uint64_t box, const GojoValue *type_name, int64_t size,
     }
     GojoType type = type_in(type_name);
     const Variant &value = in(box);
-    if (value.get_type() == Variant::PACKED_BYTE_ARRAY && size == 1) {
-        memcpy(items, PackedByteArray(value).ptr(), size_t(count));
-        return;
-    }
-    if (value.get_type() == Variant::PACKED_VECTOR2_ARRAY && type.type == Variant::VECTOR2) {
-        memcpy(items, PackedVector2Array(value).ptr(), size_t(count) * sizeof(Vector2));
+    if (size != 0 && packed_element(value.get_type()) == type.type) {
+        with_packed(value.get_type(), [&](auto empty) {
+            const decltype(empty) array = value;
+            using Item = std::remove_cv_t<std::remove_pointer_t<decltype(array.ptr())>>;
+            if constexpr (std::is_integral_v<Item>) {
+                size == 1 ? copy_all<uint8_t>(array.ptr(), items, count) : size == 4 ? copy_all<int32_t>(array.ptr(), items, count) : copy_all<int64_t>(array.ptr(), items, count);
+            } else if constexpr (std::is_floating_point_v<Item>) {
+                size == 4 ? copy_all<float>(array.ptr(), items, count) : copy_all<double>(array.ptr(), items, count);
+            } else {
+                copy_all<Item>(array.ptr(), items, count);
+            }
+        });
         return;
     }
     const Array list = value;
@@ -374,6 +446,10 @@ void gojo_host_list_read(uint64_t box, const GojoValue *type_name, int64_t size,
             static_cast<GojoValue *>(items)[i] = give(item, type);
         } else if (size == 1) {
             static_cast<uint8_t *>(items)[i] = uint8_t(int64_t(item));
+        } else if (size == 4 && type.type == Variant::INT) {
+            static_cast<int32_t *>(items)[i] = int32_t(int64_t(item));
+        } else if (size == 4) {
+            static_cast<float *>(items)[i] = float(double(item));
         } else {
             copy_out(item, type.type, static_cast<char *>(items) + i * size);
         }

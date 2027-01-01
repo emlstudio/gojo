@@ -12,6 +12,7 @@ struct BuildSetup {
     std::string output;         // the project's .godot/gojo folder
     bool breakpoints = false;   // whether the scripts can stop at breakpoints, which makes them slower
     bool variables = true;      // and show their variables there
+    bool exact_rounding = false;  // rounds after every operation, as GDScript and C# do, which is a little slower
 };
 
 struct BuildResult {

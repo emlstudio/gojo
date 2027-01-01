@@ -1,4 +1,6 @@
 from game.nodes import ValuesNode
+from std.time import perf_counter_ns
+
 from godot import *
 
 
@@ -108,6 +110,73 @@ struct Values(Script):
 
     def big(self, places: List[Vector2]) -> List[Vector2]:
         return places.copy()
+
+    def carry(self, count: Int) -> List[Float64]:
+        """How many milliseconds points take to Godot and back, and whether they arrived."""
+        var points = List[Vector3](capacity=count)
+        for i in range(count):
+            points.append(Vector3(i, -i, 0.5))
+        var mesh = NavigationMesh.new()
+        var start = perf_counter_ns()
+        mesh.set_vertices(points)
+        var there = perf_counter_ns()
+        var back = mesh.get_vertices()
+        var end = perf_counter_ns()
+        return [Float64(there - start) / 1e6, Float64(end - there) / 1e6, 1.0 if len(back) == count and back[count - 1] == points[count - 1] else 0.0]
+
+    def packed(self) -> List[Variant]:
+        var whole: List[Int32] = [1, -2]
+        var half: List[Float32] = [0.5, -1.5]
+        return [
+            PackedByteArray([1, 255]),
+            PackedInt32Array([1, -2]),
+            PackedInt32Array(whole),
+            PackedInt64Array([1, -2]),
+            PackedFloat32Array([0.5, -1.5]),
+            PackedFloat32Array(half),
+            PackedFloat64Array([0.5, -1.5]),
+            PackedStringArray(["a", "é"]),
+            PackedVector2Array([Vector2(1, 2)]),
+            PackedVector3Array([Vector3(1, 2, 3)]),
+            PackedVector4Array([Vector4(1, 2, 3, 4)]),
+            PackedColorArray([Color(1, 0, 0, 1)]),
+            PackedVector3Array(List[Vector3]()),
+        ]
+
+    def sums(self, all: List[Variant]) -> List[Float64]:
+        """Of each list of numbers, as every kind that fits."""
+        var out = List[Float64]()
+        for list in all:
+            if list.type_name() == "PackedFloat32Array" or list.type_name() == "PackedFloat64Array":
+                var a: Float64 = 0
+                for x in list.get[List[Float64]]().value():
+                    a += x
+                for x in list.get[List[Float32]]().value():
+                    a += Float64(x)
+                out.append(a)
+            else:
+                var a = 0
+                for x in list.get[List[Int]]().value():
+                    a += x
+                for x in list.get[List[Int32]]().value():
+                    a += Int(x)
+                out.append(Float64(a))
+        return out^
+
+    def surface(self) -> ArrayMesh:
+        var arrays = List[Variant](length=13, fill=Variant())
+        arrays[0] = PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0)])
+        arrays[3] = PackedColorArray([Color(1, 0, 0, 1), Color(0, 1, 0, 1), Color(0, 0, 1, 1)])
+        arrays[12] = PackedInt32Array([0, 1, 2])
+        var mesh = ArrayMesh.new()
+        mesh.add_surface_from_arrays(3, arrays)
+        return mesh
+
+    def fade(self) -> Gradient:
+        var gradient = Gradient.new()
+        gradient.set_offsets([0, 0.25, 1])
+        gradient.set_colors([Color(1, 0, 0, 1), Color(0, 1, 0, 1), Color(0, 0, 1, 1)])
+        return gradient
 
     def bytes(self, data: List[UInt8]) -> List[UInt8]:
         return data.copy()

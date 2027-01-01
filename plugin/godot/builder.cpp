@@ -13,6 +13,9 @@ namespace fs = std::filesystem;
 namespace gojo {
 
 static const char *MOJO_SETTING = "gojo/toolchain/mojo_path";
+static const char *ROUNDING_SETTING = "gojo/toolchain/exact_rounding";
+
+static bool exact_rounding() { return ProjectSettings::get_singleton()->get_setting(ROUNDING_SETTING, false); }
 
 static std::string global_path(const String &path) {
     return ProjectSettings::get_singleton()->globalize_path(path).utf8().get_data();
@@ -40,12 +43,12 @@ std::string GojoBuilder::find_mojo() {
     }
 }
 
-// The compiler and when it was installed, to notice when either changes.
+// The compiler, when it was installed and how it has to round, to notice when any of these changes.
 static std::string find_compiler() {
     std::string path = GojoBuilder::find_mojo();
     std::error_code missing;
     auto time = fs::last_write_time(path, missing);
-    return path + " " + (missing ? "missing" : std::to_string((long long)(time.time_since_epoch().count())));
+    return path + " " + (missing ? "missing" : std::to_string((long long)(time.time_since_epoch().count()))) + (exact_rounding() ? " exact" : "");
 }
 
 GojoBuilder::Files GojoBuilder::scan() const {
@@ -67,7 +70,7 @@ void GojoBuilder::start(const Files &files, bool for_breakpoints) {
     built_for_breakpoints = for_breakpoints;
     built_with = find_compiler();
     any_build = true;
-    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo"), for_breakpoints };
+    BuildSetup setup{ find_mojo(), global_path("res://addons/gojo/mojo/godot"), global_path("res://addons/gojo/bin/gojo_describe"), global_path("res://.godot/gojo"), for_breakpoints, true, exact_rounding() };
     running = std::async(std::launch::async, [setup, project = global_path("res://")] { return build_scripts(setup, read_sources(project)); });
 }
 

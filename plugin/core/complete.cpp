@@ -291,6 +291,19 @@ void read_nodes(Api &api, const string &code) {
     read_api(read, code);
     for (auto &[name, type] : read.types) {
         type.is_script = true;
+        std::vector<Member> members;
+        for (Member &m : type.members) {  // a field is a __getattr__ for its name, and a __setattr__
+            size_t quote = m.parameters.find('"');
+            if (m.name == "__getattr__" && quote != string::npos) {
+                m.kind = Member::Field;
+                m.name = m.parameters.substr(quote + 1, m.parameters.find('"', quote + 1) - quote - 1);
+                m.parameters.clear();
+            }
+            if (m.name != "__setattr__") {
+                members.push_back(std::move(m));
+            }
+        }
+        type.members = std::move(members);
         names.push_back(name);
         api.types[name] = std::move(type);
     }

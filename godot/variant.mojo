@@ -1,6 +1,7 @@
 from std.ffi import external_call
 
-from .host import BOX, GodotValue, Handle, Text, ptr, unboxed
+from .host import BOX, GodotValue, Handle, Text, packed, ptr, unboxed
+from .values import Color, Vector2, Vector3, Vector4
 
 
 struct Variant(Defaultable, GodotValue, ImplicitlyCopyable, Movable):
@@ -193,3 +194,54 @@ struct Callable(Defaultable, GodotValue, ImplicitlyCopyable, Movable):
         var out = Self()
         out._it = Variant(box=value.bits)
         return out
+
+
+# GDScript's packed arrays, for where Godot wants one inside a Variant, such as in the arrays of a mesh.
+def PackedByteArray(values: List[UInt8]) -> Variant:
+    return Variant(box=packed(values, 29).bits)
+
+
+def PackedInt32Array(values: List[Int]) -> Variant:
+    return Variant(box=packed(values, 30).bits)
+
+
+def PackedInt32Array[size: DType](values: List[Scalar[size]]) -> Variant:
+    """From a list of Int32, or of another size."""
+    return Variant(box=packed(values, 30).bits)
+
+
+def PackedInt64Array(values: List[Int]) -> Variant:
+    return Variant(box=packed(values, 31).bits)
+
+
+def PackedFloat32Array(values: List[Float64]) -> Variant:
+    return Variant(box=packed(values, 32).bits)
+
+
+def PackedFloat32Array[size: DType](values: List[Scalar[size]]) -> Variant:
+    """From a list of Float32, or of another size."""
+    return Variant(box=packed(values, 32).bits)
+
+
+def PackedFloat64Array(values: List[Float64]) -> Variant:
+    return Variant(box=packed(values, 33).bits)
+
+
+def PackedStringArray(values: List[String]) -> Variant:
+    return Variant(box=packed(values, 34).bits)
+
+
+def PackedVector2Array(values: List[Vector2]) -> Variant:
+    return Variant(box=packed(values, 35).bits)
+
+
+def PackedVector3Array(values: List[Vector3]) -> Variant:
+    return Variant(box=packed(values, 36).bits)
+
+
+def PackedColorArray(values: List[Color]) -> Variant:
+    return Variant(box=packed(values, 37).bits)
+
+
+def PackedVector4Array(values: List[Vector4]) -> Variant:
+    return Variant(box=packed(values, 38).bits)

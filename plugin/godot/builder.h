@@ -43,7 +43,7 @@ private:
 
     std::future<BuildResult> running;
     Files built;             // what the last or running build was made from
-    std::string built_with;  // and the compiler it used, as in find_compiler
+    std::string built_with;  // and with what, as in find_compiler
     bool built_for_breakpoints = false;
     bool breakpoints = false;
     BuildResult last;

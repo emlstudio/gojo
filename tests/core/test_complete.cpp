@@ -163,7 +163,7 @@ TEST_CASE("signals") {
 TEST_CASE("other scripts") {
     Api with = api();
     read_nodes(with, "struct OldNode(NodeMethods):\n    var id: UInt64\n");
-    read_nodes(with, "from godot import *\n\n\nstruct BallNode(Area2DMethods):\n    var id: UInt64\n\n    def serve(self, side: Int):\n        pass\n");
+    read_nodes(with, "from godot import *\n\n\nstruct BallNode(Area2DMethods):\n    var _gojo_id: UInt64\n\n    def __getattr__(self, name: type_of(\"home\")) -> Vector2:\n        return x\n\n    def __setattr__(self, name: type_of(\"home\"), value: Vector2):\n        x\n\n    def serve(self, side: Int):\n        pass\n");
     auto at = [&](std::string code) {
         size_t cursor = code.find('|');
         return complete(with, code.erase(cursor, 1), cursor);
@@ -174,6 +174,9 @@ TEST_CASE("other scripts") {
     CHECK(has(at("from game.|"), "nodes"));
     std::string start = "from godot import *\nfrom game.nodes import BallNode\nstruct A(Script):\n    var node: Node2D\n    var ball: BallNode\n    def go(self):\n        ";
     CHECK(insert_of(at(start + "self.ball.|\n"), "serve") == "serve(");
+    CHECK(insert_of(at(start + "self.ball.ho|\n"), "home") == "home");
+    CHECK(has(at(start + "self.ball.home.norm|\n"), "normalized"));
+    CHECK(!has(at(start + "self.ball.|\n"), "__getattr__"));
     CHECK(has(at(start + "self.ball.set_pos|\n"), "set_position"));
     CHECK(at(start + "self.ball.serve(|\n").hint == "serve(side: Int)");
     CHECK(has(at(start + "Ball|\n"), "BallNode"));

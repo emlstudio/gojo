@@ -115,6 +115,24 @@ Each started with a short experiment (Mojo 1.3.0).
     Mojo update could break it.
 - [ ] Eric tries it
 
+## Part 6: What the station, ocean and town games showed
+
+Asked for: "Fix all" (Eric, 2027-01-01), after a list of five gaps. Tried first (Mojo 1.3.0):
+
+| Idea | Result |
+|---|---|
+| `ball.speed` for another script's field | works: Mojo calls `__getattr__`, which can have one version for each name, each with its own type |
+| A script on a resource | saves, loads and runs already, but is never freed; loaded on another thread it never starts; another script's handle doesn't keep it alive |
+
+- [x] Task 15: Lists of numbers, vectors and colours go to and from Godot's packed arrays in one piece.
+  By themselves where a Godot method takes a packed array; `PackedVector3Array(points)` and so on, GDScript's names, inside a `Variant`.
+- [x] Task 16: Scripts read and set each other's fields: `self.ball.speed = 5`, with the types checked when building.
+  Not those that start with `_`. A field set while that script is busy changes when its method ends, as from GDScript.
+- [x] Task 17: Godot's maths for `Vector3i`, `Vector4`, `Vector4i`, `Quaternion`, `Basis`, `Transform2D` and `Transform3D`.
+- [x] Task 18: A project setting for rounding as C# and GDScript do, without combining a multiplication and an addition.
+- [x] Task 19: Scripts on resources: freed when nobody uses them, loaded on any thread, kept alive by other scripts.
+- [ ] Eric tries it
+
 ## Not planned
 
 - **Inheritance.** Mojo has none. Shared code goes in a struct used as a field, or in a trait's methods.

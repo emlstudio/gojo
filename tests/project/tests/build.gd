@@ -66,8 +66,33 @@ func _initialize() -> void:
 	save(good)
 	builder.set_breakpoints(false)
 	check(builder.build_and_wait() and not stops(), "without breakpoints they are as fast as before")
+
+	var sums := FileAccess.open("res://scripts/sums.mojo", FileAccess.WRITE)
+	sums.store_string("from godot import *\n\n\nstruct Sums(Script):\n    var node: Node\n\n    def sum(self, a: Float64, b: Float64, c: Float64) -> Float64:\n        return a * b + c\n")
+	sums.close()
+	check(builder.build_and_wait() and not await rounds_alike(), "Mojo multiplies and adds in one go, without rounding in between")
+	var number := current()
+	ProjectSettings.set_setting("gojo/toolchain/exact_rounding", true)
+	await idle(builder)
+	check(current() == number + 1 and await rounds_alike(), "but rounds as GDScript does with exact_rounding, which polling notices")
+	ProjectSettings.set_setting("gojo/toolchain/exact_rounding", false)
+	check(builder.build_and_wait() and not await rounds_alike(), "and not without it")
+	summer.free()
 	print("TEST DONE")
 	quit()
+
+
+var summer: Node
+
+
+# In the newest build, which a game only looks for while it has scripts.
+func rounds_alike() -> bool:
+	if not summer:
+		summer = Node.new()
+		summer.set_script(load("res://scripts/sums.mojo"))
+	await create_timer(0.3).timeout
+	var a := 0.1
+	return summer.call("sum", a, a, -0.01) == a * a + -0.01
 
 
 func current() -> int:

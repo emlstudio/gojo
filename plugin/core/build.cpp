@@ -234,10 +234,14 @@ static BuildResult build(const BuildSetup &setup, const std::vector<ScriptSource
         running.push_back(std::async(std::launch::async, [&] { checked = mojo({ "precompile", "-I", package.string(), "game", "-o", (cache / "game.mojoc").string() }); }));
         for (Part &part : parts) {
             running.push_back(std::async(std::launch::async, [&] {
-                part.built = mojo({ "build", "--emit", "shared-lib", "-I", package.string(), part.entry, "-o", part.base + ".dylib",
+                std::vector<std::string> arguments = { "build", "--emit", "shared-lib", "-I", package.string(), part.entry, "-o", part.base + ".dylib",
                         // For any Apple Silicon Mac: without these, an exported game may need this Mac's processor and macOS.
                         "--target-triple", "arm64-apple-macosx13.0.0", "--target-cpu", "apple-m1",
-                        "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup" });
+                        "-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup" };
+                if (setup.exact_rounding) {  // otherwise a multiplication and an addition may become one operation
+                    arguments.insert(arguments.end(), { "--fp-mode", "contract=off" });
+                }
+                part.built = mojo(arguments);
             }));
         }
     }

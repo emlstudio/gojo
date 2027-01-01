@@ -92,6 +92,10 @@ project net
 cp -R tests/fixtures/net/. build/projects/net/
 project vectors
 cp -R tests/fixtures/vectors/. build/projects/vectors/
+project resources
+cp -R tests/fixtures/resources/. build/projects/resources/
+project maths
+cp -R tests/fixtures/maths/. build/projects/maths/
 project parts
 cp -R tests/fixtures/parts/. build/projects/parts/
 project mistakes
@@ -106,6 +110,8 @@ compile build/projects/stale & pids="$pids $!"
 compile build/projects/mistakes & pids="$pids $!"
 compile build/projects/parts & pids="$pids $!"
 compile build/projects/vectors & pids="$pids $!"
+compile build/projects/resources & pids="$pids $!"
+compile build/projects/maths & pids="$pids $!"
 compile build/projects/net & pids="$pids $!"
 compile build/projects/debug breakpoints & pids="$pids $!"
 compile build/projects/options & pids="$pids $!"
@@ -154,7 +160,7 @@ python3 tests/godot/run.py 60 build/projects/breakpoints --editor & long="$long 
 build/core_tests -ns & pids="$pids $!"
 sh tests/tools.sh & pids="$pids $!"
 python3 tests/tools/test_gen_api.py & pids="$pids $!"
-for name in attach api build spawn threads callbacks signals together values mistakes parts vectors; do
+for name in attach api build spawn threads callbacks signals together values mistakes parts vectors maths resources; do
     godot_test $name & pids="$pids $!"
 done
 godot_test pong --fixed-fps 60 & pids="$pids $!"

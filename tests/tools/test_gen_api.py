@@ -53,6 +53,8 @@ class GenApi(unittest.TestCase):
         resource = self.out.mojo.split("struct Resource(")[1].split("\nstruct ")[0]
         node = self.out.mojo.split("struct Node(")[1].split("\nstruct ")[0]
         self.assertIn("_release(self.id)", resource)
+        self.assertIn("def _unowned(id: UInt64) -> Self:", resource)
+        self.assertNotIn("_unowned", node)
         self.assertNotIn("_release", node)
 
     def test_names_that_are_mojo_keywords_get_an_underscore(self):
@@ -78,6 +80,9 @@ class GenApi(unittest.TestCase):
 '''.format(self.number("Node", "get_children")), self.out.mojo)
         self.assertIn("def set_polygon(self, polygon: List[Vector2]):", self.out.mojo)
         self.assertIn("def get_connected_joypads() -> List[Int]:", self.out.mojo)
+
+    def test_packed_arrays_go_in_one_piece(self):
+        self.assertIn("_call_boxed[Variant]({}, self.instance_id(), [_packed(polygon, 35)])".format(self.number("Polygon2D", "set_polygon")), self.out.mojo)
 
     def test_types_of_arrays(self):
         types = {"Array": "List[Variant]", "typedarray::StringName": "List[String]", "typedarray::PackedVector2Array": "List[List[Vector2]]",

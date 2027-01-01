@@ -62,8 +62,13 @@ ClassList::ClassList(std::string classes) : text(std::move(classes)) {
     }
 }
 
+bool ClassList::counts(const std::string &class_name) const {
+    size_t start = text.find("\n\n\nstruct " + class_name + "(");
+    return start != std::string::npos && text.find("taken: UInt64", start) < text.find("\n\n\n", start + 3);
+}
+
 bool ClassList::has_method(const std::string &class_name, const std::string &method) const {
-    static const std::set<std::string> handle = { "id", "instance_id", "from_id", "class_name", "is_valid", "free", "cast", "connect", "disconnect" };
+    static const std::set<std::string> handle = { "instance_id", "from_id", "class_name", "is_valid", "free", "cast", "connect", "disconnect" };
     if (handle.count(method)) {
         return true;
     }

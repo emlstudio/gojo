@@ -11,6 +11,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -23,7 +24,16 @@ namespace gojo {
 
 enum { PROCESS = 1, PHYSICS_PROCESS = 2, UNHANDLED_INPUT = 4, DRAW = 8, INPUT = 16, SHORTCUT_INPUT = 32, UNHANDLED_KEY_INPUT = 64 };
 
-static GojoInstance *self(GDExtensionScriptInstanceDataPtr p) { return static_cast<GojoInstance *>(p); }
+static bool here_is_main() {
+    OS *os = OS::get_singleton();
+    return os->get_thread_caller_id() == os->get_main_thread_id();
+}
+
+static GojoInstance *self(GDExtensionScriptInstanceDataPtr p) {
+    GojoInstance *instance = static_cast<GojoInstance *>(p);
+    instance->wake();
+    return instance;
+}
 static const StringName &name_at(GDExtensionConstStringNamePtr p) { return *static_cast<const StringName *>(p); }
 
 static GDExtensionBool set_func(GDExtensionScriptInstanceDataPtr p, GDExtensionConstStringNamePtr name, GDExtensionConstVariantPtr value) {
@@ -103,7 +113,10 @@ static void notification(GDExtensionScriptInstanceDataPtr p, int32_t what, GDExt
 static GDExtensionObjectPtr get_script(GDExtensionScriptInstanceDataPtr p) { return self(p)->script->_owner; }
 static GDExtensionBool is_placeholder(GDExtensionScriptInstanceDataPtr) { return false; }
 static GDExtensionScriptLanguagePtr get_language(GDExtensionScriptInstanceDataPtr) { return GojoLanguage::get()->_owner; }
-static void free_func(GDExtensionScriptInstanceDataPtr p) { delete self(p); }
+static void free_func(GDExtensionScriptInstanceDataPtr p) { delete static_cast<GojoInstance *>(p); }
+
+// Without this, Godot takes it that the script still needs its object, and never frees it.
+static GDExtensionBool may_go(GDExtensionScriptInstanceDataPtr) { return true; }
 
 static GDExtensionScriptInstanceInfo3 instance_info() {
     GDExtensionScriptInstanceInfo3 i{};
@@ -120,6 +133,7 @@ static GDExtensionScriptInstanceInfo3 instance_info() {
     i.get_method_argument_count_func = get_method_argument_count;
     i.call_func = call_func;
     i.notification_func = notification;
+    i.refcount_decremented_func = may_go;
     i.get_script_func = get_script;
     i.is_placeholder_func = is_placeholder;
     i.get_language_func = get_language;
@@ -142,8 +156,7 @@ static bool check_fits(const ScriptInfo *info, Object *owner) {
 
 void *GojoInstance::create(const Ref<GojoScript> &script, Object *owner) {
     auto *instance = new GojoInstance{ owner, script };
-    OS *os = OS::get_singleton();
-    instance->on_main_thread = os->get_thread_caller_id() == os->get_main_thread_id();
+    instance->on_main_thread = here_is_main();
     ScriptHost *host = ScriptHost::get();
     if (instance->on_main_thread) {  // otherwise it starts when the node enters the scene
         host->load_current();
@@ -178,9 +191,14 @@ static Frame *frames = nullptr;
 
 GojoInstance *GojoInstance::on(const Object *object) {
     if (Engine::get_singleton()->is_editor_hint()) {  // where Godot would also return its placeholders, as if they were these
-        return ScriptHost::get()->find(object);
+        GojoInstance *instance = ScriptHost::get()->find(object);
+        if (instance) {
+            instance->wake();
+        }
+        return instance;
     }
-    return static_cast<GojoInstance *>(gdextension_interface::object_get_script_instance(object->_owner, GojoLanguage::get()->_owner));
+    void *found = gdextension_interface::object_get_script_instance(object->_owner, GojoLanguage::get()->_owner);
+    return found ? self(found) : nullptr;
 }
 
 GojoInstance *GojoInstance::running() { return frames ? frames->instance : nullptr; }
@@ -401,6 +419,11 @@ bool GojoInstance::get(const StringName &name, Variant &value) const {
         value = found == kept.end() ? known->own_default() : found->second;
         return true;
     }
+    if (!on_main_thread) {
+        auto found = kept.find(name);
+        value = found == kept.end() ? Variant() : found->second;
+        return found != kept.end();
+    }
     const Field *field = data ? info->find(name) : nullptr;
     if (data && !field) {
         auto waits = kept.find(name);
@@ -464,7 +487,15 @@ Variant GojoInstance::call(const StringName &name, const Variant **args, int64_t
     return call_method(*method, values);
 }
 
-// For a node that was made on another thread: its script starts when it enters the scene.
+void GojoInstance::wake() {
+    if (!on_main_thread && !waking && here_is_main() && !Object::cast_to<Node>(owner)) {
+        waking = true;
+        start_here();
+        waking = false;
+    }
+}
+
+// For what was made on another thread. A node's script starts when it enters the scene, any other when it is first used.
 void GojoInstance::start_here() {
     bool loaded = ScriptHost::get()->load_current();  // which starts only the scripts marked as on this thread
     on_main_thread = true;
@@ -561,6 +592,7 @@ Variant GojoInstance::call_method(const Method &method, const std::vector<Varian
         waiting.push_back({ method.name, args, false, local });
         return Variant();
     }
+    Variant keep = Object::cast_to<RefCounted>(owner) ? Variant(owner) : Variant();  // or else its last user may let it go meanwhile
     // The script may free or replace itself while it runs, so nothing of this is touched afterwards if it did.
     const Library *library = ScriptHost::get()->current_library();
     const ScriptInfo &script_info = *info;

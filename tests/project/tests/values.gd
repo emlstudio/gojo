@@ -42,6 +42,22 @@ func _initialize() -> void:
 	var time := (Time.get_ticks_usec() - start) / 1000.0
 	check(back.size() == 100000 and back[99999] == Vector2(99999, -99999), "a long list arrives whole")
 	check(time < 40, "quickly: 100,000 in and out in %.1f ms" % time)
+	var took: Array = node.call("carry", 300000)
+	check(took[2] == 1, "300,000 points reach an engine method and come back")
+	check(took[0] < 2 and took[1] < 2, "in one piece: %.2f ms there, %.2f ms back" % [took[0], took[1]])
+	var packed: Array = node.call("packed")
+	var wanted := [PackedByteArray([1, 255]), PackedInt32Array([1, -2]), PackedInt32Array([1, -2]), PackedInt64Array([1, -2]), PackedFloat32Array([0.5, -1.5]), PackedFloat32Array([0.5, -1.5]),
+		PackedFloat64Array([0.5, -1.5]), PackedStringArray(["a", "é"]), PackedVector2Array([Vector2(1, 2)]), PackedVector3Array([Vector3(1, 2, 3)]), PackedVector4Array([Vector4(1, 2, 3, 4)]),
+		PackedColorArray([Color.RED]), PackedVector3Array()]
+	check(packed.size() == wanted.size(), "every kind of packed array can be made")
+	for i in mini(packed.size(), wanted.size()):
+		check(typeof(packed[i]) == typeof(wanted[i]) and packed[i] == wanted[i], "a %s: %s" % [type_string(typeof(wanted[i])), packed[i]])
+	var sums: Array = node.call("sums", [PackedInt32Array([1, -5]), PackedInt64Array([1, -5]), PackedByteArray([1, 200]), PackedFloat32Array([0.5, 2]), PackedFloat64Array([0.5, 2]), [1, 2], PackedInt32Array()])
+	check(sums == [-8.0, -8.0, 402.0, 5.0, 5.0, 6.0, 0.0], "and read, in any size: %s" % [sums])
+	var mesh: ArrayMesh = node.call("surface")
+	check(mesh.get_surface_count() == 1, "a mesh takes them")
+	var fade: Gradient = node.call("fade")
+	check(fade.offsets == PackedFloat32Array([0, 0.25, 1]) and fade.colors[1] == Color.GREEN, "and so do the methods that want packed arrays: %s" % fade.offsets)
 	check(node.call("bytes", PackedByteArray([0, 200, 255])) == PackedByteArray([0, 200, 255]), "bytes stay bytes")
 	check(node.call("nodes", [node, root]) == [node, root], "lists hold objects")
 

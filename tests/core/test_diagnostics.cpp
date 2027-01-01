@@ -28,6 +28,16 @@ TEST_CASE("errors outside the project's own files keep no project path") {
     CHECK(d[1].message == "two (/x/godot/runtime.mojo:5)");
 }
 
+TEST_CASE("a name that another script doesn't have") {
+    auto d = parse_diagnostics("game/a.mojo:22:18: error: no matching method in call to '__getattr__'\n        self.ball.serv(2)\n"
+                               "game/nodes.mojo:5:9: note: candidate not viable: value passed to 'name' cannot be converted from 'StringLiteral[\"serv\"]' to 'StringLiteral[\"speed\"]'\n"
+                               "game/a.mojo:23:5: error: no matching method in call to '__getattr__'\n", "/p/stage");
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].message == "neither this node nor its script has a `serv` that other scripts can use");
+    CHECK(d[0].line == 22);
+    CHECK(d[1].message == "no matching method in call to '__getattr__'");
+}
+
 TEST_CASE("the summary is kept only when no error has a place") {
     auto d = parse_diagnostics("mojo: error: linking failed\n", "/p/stage");
     REQUIRE(d.size() == 1);

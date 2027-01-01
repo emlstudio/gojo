@@ -15,6 +15,8 @@ public:
     explicit ClassList(std::string classes);
 
     std::set<std::string> names;
+    // Whether objects of the class are reference counted, which its handles then do.
+    bool counts(const std::string &class_name) const;
     bool has_method(const std::string &class_name, const std::string &method) const;
 
 private:

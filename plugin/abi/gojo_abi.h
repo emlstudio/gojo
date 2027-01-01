@@ -61,6 +61,9 @@ GOJO_EXPORT void gojo_host_connect(uint64_t source, const GojoValue *signal, con
 GOJO_EXPORT void gojo_host_emit(uint64_t owner, const GojoValue *signal, const GojoValue *args, int32_t count);
 // call_script: calls a method of the script on `target`. The caller owns the result, as for call.
 GOJO_EXPORT void gojo_host_call_script(uint64_t target, const GojoValue *method, const GojoValue *args, int32_t count, GojoValue *ret);
+// A field of the script on an object, as the named type. Without one, `value` stays as it is.
+GOJO_EXPORT void gojo_host_get_field(uint64_t target, const GojoValue *name, const GojoValue *type, GojoValue *value);
+GOJO_EXPORT void gojo_host_set_field(uint64_t target, const GojoValue *name, const GojoValue *value);
 // Boxes. The arguments stay the caller's, except that box and box_list use up the boxes in what they
 // are given. Results belong to the caller; so does what unbox and list_read write, as for call.
 // Types are named as in Mojo, such as "List[Node]". box_plain and unbox_plain copy the bytes of
@@ -73,6 +76,8 @@ GOJO_EXPORT uint8_t gojo_host_unbox(uint64_t box, const GojoValue *type, GojoVal
 GOJO_EXPORT uint64_t gojo_host_box_plain(int32_t type, const void *bytes);
 GOJO_EXPORT void gojo_host_unbox_plain(uint64_t box, int32_t type, void *bytes);
 GOJO_EXPORT uint64_t gojo_host_box_list(const GojoValue *type, int64_t size, const void *items, int64_t count);
+// A packed array of the given Variant type, in one piece unless it is of text.
+GOJO_EXPORT uint64_t gojo_host_box_packed(int32_t type, int64_t size, const void *items, int64_t count);
 GOJO_EXPORT int64_t gojo_host_list_size(uint64_t box);
 GOJO_EXPORT void gojo_host_list_read(uint64_t box, const GojoValue *type, int64_t size, void *items, int64_t count);
 GOJO_EXPORT uint64_t gojo_host_dictionary_new(void);

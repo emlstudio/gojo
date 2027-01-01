@@ -176,3 +176,43 @@ void gojo_host_call_script(uint64_t target, const GojoValue *method_text, const 
     Variant result = script->stopped ? UtilityFunctions::type_convert(Variant(), method->returns.type) : script->call_method(*method, values);
     *ret = give(result, method->returns);
 }
+
+// The script on an object if it has the field, or else null with an error logged.
+static GojoInstance *with_field(uint64_t target, const StringName &name, const char *done) {
+    Object *object = target ? ObjectDB::get_instance(target) : nullptr;
+    if (!object) {
+        ERR_PRINT(vformat("%s of a node that doesn't exist was %s", name, done));
+        return nullptr;
+    }
+    GojoInstance *script = GojoInstance::on(object);
+    if (script && (script->data || script->stopped) && script->info->find(name)) {
+        return script;
+    }
+    bool editor = !script && Engine::get_singleton()->is_editor_hint();
+    ERR_PRINT(vformat(editor ? "This %s has no script with a field %s that runs in the editor: only a ToolScript does" : "This %s has no script with a field %s", object->get_class(), name));
+    return nullptr;
+}
+
+void gojo_host_get_field(uint64_t target, const GojoValue *name_text, const GojoValue *type_text, GojoValue *value) {
+    StringName name = name_in(name_text);
+    GojoInstance *script = with_field(target, name, "read");
+    GojoType type = gojo_type(to_variant(*type_text));
+    Variant found, wanted;
+    if (!script || !script->get(name, found)) {
+        return;
+    }
+    if (!convert(found, type, wanted)) {  // another script, whose field has the same name
+        ERR_PRINT(vformat("%s in res://%s is a %s, not a %s", name, script->info->path, script->info->find(name)->type.name(), type.name()));
+        return;
+    }
+    *value = give(wanted, type);
+}
+
+void gojo_host_set_field(uint64_t target, const GojoValue *name_text, const GojoValue *value) {
+    StringName name = name_in(name_text);
+    Variant wanted = to_variant(*value);  // which uses up a box, so this comes before any return
+    GojoInstance *script = with_field(target, name, "set");
+    if (script && !script->set(name, wanted) && script->info->find(name)->type.type != Variant::OBJECT) {  // for which set logs it
+        ERR_PRINT(vformat("%s in res://%s is a %s, not a %s", name, script->info->path, script->info->find(name)->type.name(), Variant::get_type_name(wanted.get_type())));
+    }
+}

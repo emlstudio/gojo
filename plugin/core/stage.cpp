@@ -14,6 +14,7 @@ struct Entry {
     bool tool;  // runs in the editor too
     std::vector<ScriptMethod> methods;
     std::vector<ScriptSignal> signals;
+    std::vector<Member> fields;  // that other scripts can use
 };
 
 static bool importable(const std::string &path) {
@@ -169,6 +170,20 @@ std::vector<ScriptSignal> script_signals(const std::string &text, const std::str
     return signals;
 }
 
+// The fields that other scripts can use: public, and of types that Gojo can pass.
+static std::vector<Member> shared_fields(const std::string &text, const std::string &script, const std::set<std::string> &classes) {
+    Api api;
+    read_api(api, text);
+    std::vector<Member> fields;
+    for (const Member &m : api.types[script].members) {
+        bool smaller = m.type == "Float32" || m.type == "Int32";
+        if (m.kind == Member::Field && m.name != "node" && m.name[0] != '_' && (smaller || can_pass(m.type, api, classes))) {
+            fields.push_back(m);
+        }
+    }
+    return fields;
+}
+
 // The handles of the scripts, by name, with the Godot class of each script's node.
 using Handles = std::map<std::string, std::string>;
 
@@ -204,25 +219,40 @@ static std::string calls_json(const Entry &script, const Handles &handles) {
     return std::string(script.tool ? "\"tool\": true, " : "") + "\"methods\": [" + methods + "], \"signals\": [" + signals + "]";
 }
 
-// The handles: each is the script's node, plus the script's methods.
+// The handles: each is the script's node, plus the script's methods and fields.
 static std::string nodes_file(const std::vector<Entry> &scripts, const Handles &handles, const ClassList &classes) {
-    std::string out = "# Written by Gojo: a type for each script, for other scripts to call its methods.\n"
-                      "from godot import *\nfrom godot.calls import call_script\nfrom godot.host import taken\n";
+    std::string out = "# Written by Gojo: a type for each script, for other scripts to use its methods and fields.\n"
+                      "from godot import *\nfrom godot.calls import call_script, get_field, set_field\nfrom godot.host import release, retain, taken\n";
     std::set<std::string> done;
     for (const Entry &script : scripts) {
         std::string name = script.name + "Node";
         if (!handles.count(name) || !done.insert(name).second) {
             continue;
         }
-        out += "\n\nstruct " + name + "(" + script.base + "Methods):\n    var id: UInt64\n\n    def __init__(out self):\n        self.id = 0\n\n"
-               "    def __init__(out self, *, borrowed: UInt64):\n        self.id = borrowed\n\n    def instance_id(self) -> UInt64:\n        return self.id\n\n"
+        bool counts = classes.counts(script.base);
+        out += "\n\nstruct " + name + "(" + script.base + "Methods):\n    var _gojo_id: UInt64\n\n    def __init__(out self):\n        self._gojo_id = 0\n\n"
+               "    def __init__(out self, *, borrowed: UInt64):\n        self._gojo_id = borrowed\n";
+        if (counts) {
+            out += "        retain(self._gojo_id)\n\n    def __init__(out self, *, copy: Self):\n        self._gojo_id = copy._gojo_id\n        retain(self._gojo_id)\n\n"
+                   "    def __deinit__(deinit self):\n        release(self._gojo_id)\n";
+        }
+        out += "\n    def instance_id(self) -> UInt64:\n        return self._gojo_id\n\n"
                "    @staticmethod\n    def from_id(id: UInt64) -> Self:\n        return Self(borrowed=id)\n\n"
                "    @staticmethod\n    def class_name() -> String:\n        return \"" + script.base + "\"\n";
+        for (const Member &f : script.fields) {
+            if (classes.has_method(script.base, f.name)) {
+                continue;
+            }
+            // Mojo looks for the version whose `name` has the type of this very text.
+            std::string name_type = "(self, name: type_of(\"" + f.name + "\")";
+            out += "\n    def __getattr__" + name_type + ") -> " + f.type + ":\n        return get_field[" + f.type + "](self._gojo_id, \"" + f.name + "\")\n"
+                   "\n    def __setattr__" + name_type + ", value: " + f.type + "):\n        set_field(self._gojo_id, \"" + f.name + "\", value)\n";
+        }
         for (const ScriptMethod &m : script.methods) {
             if (INHERITED.count(m.name) || for_signal(m.name) || classes.has_method(script.base, m.name)) {
                 continue;
             }
-            std::string arguments, call = "call_script(self.id, \"" + m.name + "\"";
+            std::string arguments, call = "call_script(self._gojo_id, \"" + m.name + "\"";
             for (const std::string &parameter : m.parameters) {
                 arguments += ", " + parameter;
                 call += ", " + parameter.substr(0, parameter.find(':'));
@@ -429,7 +459,7 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
                 stage.errors.push_back({ source.path, line, 1, "a Script can't have the same name as its node's type; rename it, for example to " + name + "Script" });
                 stage.usable = false;
             } else {
-                scripts.push_back({ source.path, name, node[2], source.text, line, trait[1].matched, {}, {} });
+                scripts.push_back({ source.path, name, node[2], source.text, line, trait[1].matched, {}, {}, {} });
             }
         }
     }
@@ -462,6 +492,12 @@ Stage make_stage(const std::vector<ScriptSource> &sources, const ClassList &clas
         }
         script.methods = script_methods(script.text, script.name, passed, warnings);
         script.signals = script_signals(script.text, script.name, passed, warnings);
+        script.fields = shared_fields(script.text, script.name, passed);
+        for (const Member &f : script.fields) {
+            if (handles.count(script.name + "Node") && classes.has_method(script.base, f.name)) {
+                warnings.push_back({ "", f.line, 1, f.name + " is also a method of " + script.base + ", so other scripts get that one", true });
+            }
+        }
         for (const ScriptMethod &m : script.methods) {
             if (!m.callback && classes.has_method(script.base, m.name)) {
                 warnings.push_back({ "", m.line, 1, m.name + " is also a method of " + script.base + ", so other scripts call that one", true });

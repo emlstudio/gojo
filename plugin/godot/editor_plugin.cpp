@@ -37,19 +37,23 @@ Array GojoEditorPlugin::errors_in(const String &path, const String &text) {
     return found;
 }
 
-void GojoEditorPlugin::_enter_tree() {
-    const char *setting = "gojo/toolchain/mojo_path";
+static void add_setting(const String &name, const Variant &initial, PropertyHint hint = PROPERTY_HINT_NONE) {
     ProjectSettings *settings = ProjectSettings::get_singleton();
-    if (!settings->has_setting(setting)) {
-        settings->set_setting(setting, "");
+    if (!settings->has_setting(name)) {
+        settings->set_setting(name, initial);
     }
-    settings->set_initial_value(setting, "");
-    settings->set_as_basic(setting, true);
+    settings->set_initial_value(name, initial);
+    settings->set_as_basic(name, true);
     Dictionary info;
-    info["name"] = setting;
-    info["type"] = Variant::STRING;
-    info["hint"] = PROPERTY_HINT_GLOBAL_FILE;
+    info["name"] = name;
+    info["type"] = initial.get_type();
+    info["hint"] = hint;
     settings->add_property_info(info);
+}
+
+void GojoEditorPlugin::_enter_tree() {
+    add_setting("gojo/toolchain/mojo_path", "", PROPERTY_HINT_GLOBAL_FILE);
+    add_setting("gojo/toolchain/exact_rounding", false);
 
     active = this;
     builder.instantiate();

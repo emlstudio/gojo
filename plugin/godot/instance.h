@@ -22,7 +22,8 @@ struct GojoInstance {
     void *data = nullptr;  // lives in the script library; null if the script isn't running
     std::map<godot::StringName, godot::Variant> kept;  // field values while it isn't running
     bool readied = false;
-    bool on_main_thread = true;  // false for a node made on another thread, until Godot calls _ready
+    bool on_main_thread = true;  // false for what was made on another thread, until its script starts: see wake
+    bool waking = false;
     uint8_t called = 0;  // which callbacks Godot was told to call, as bits
     bool late = false;  // in the editor: put on a node that is in the scene already, and not begun yet
     bool *repeats = nullptr;  // set while Godot makes such a call again, which runs at once
@@ -35,6 +36,7 @@ struct GojoInstance {
 
     ~GojoInstance();
     void start();     // creates the script object from the loaded library and gives it the kept values
+    void wake();      // starts the script of a resource that was made on another thread, when this one first uses it
     void catch_up();  // after a new build: calls ready if Godot did so while the script wasn't running, and updates callbacks
     void begin();     // for a script put on a node that has been in the editor for a while: as if the node were new
     void stop();      // keeps the values and destroys the script object

@@ -62,13 +62,18 @@ def host_connect(source: UInt64, signal: String, method: String, connect: Bool):
     _ = signal.byte_length() + method.byte_length()  # keeps both alive until here
 
 
+# Godot sets this bit in the instance IDs of reference-counted objects. A handle that holds such an ID
+# without it doesn't count: the `node` of a script on a resource, which would otherwise never be freed.
+comptime COUNTED = UInt64(1) << 63
+
+
 def retain(id: UInt64):
-    if id != 0:
+    if id & COUNTED != 0:
         external_call["gojo_host_retain", NoneType](id)
 
 
 def release(id: UInt64):
-    if id != 0:
+    if id & COUNTED != 0:
         external_call["gojo_host_release", NoneType](id)
 
 
@@ -239,7 +244,7 @@ __extension SIMD(GodotValue):  # Int, Float64 and the other numbers
 
     @staticmethod
     def _item_size() -> Int:
-        comptime if Self.dtype == DType.uint8 or Self.dtype == DType.int or Self.dtype == DType.int64 or Self.dtype == DType.float64:
+        comptime if Self.dtype == DType.uint8 or Self.dtype == DType.int or Self.dtype == DType.int64 or Self.dtype == DType.int32 or Self.dtype == DType.float32 or Self.dtype == DType.float64:
             return size_of[Self]()
         return 0
 
@@ -341,6 +346,23 @@ __extension List(GodotValue):
             return Self()
 
 
+def packed[T: GodotValue](values: List[T], type: Int32) -> Text:
+    """The list as one of Godot's packed arrays, for which `type` is the number of its Variant type."""
+    var out = Text()
+    out.type = BOX
+    comptime size = T._item_size()
+    comptime if size > 0:
+        out.bits = external_call["gojo_host_box_packed", UInt64](type, Int64(size), values.unsafe_ptr(), Int64(len(values)))
+    else:
+        var items = List[Text](capacity=len(values))
+        for i in range(len(values)):
+            items.append(values[i]._store())
+        out.bits = external_call["gojo_host_box_packed", UInt64](type, Int64(0), items.unsafe_ptr(), Int64(len(items)))
+        _ = len(items)
+    _ = len(values)  # keeps the values alive until here
+    return out
+
+
 def listed[T: GodotValue](box: UInt64) -> List[T]:
     """The List in a box, which is used up."""
     var count = Int(external_call["gojo_host_list_size", Int64](box))
@@ -372,6 +394,11 @@ trait Handle(Defaultable, Deinitable, GodotValue, ImplicitlyCopyable, Movable):
     @staticmethod
     def from_id(id: UInt64) -> Self:
         ...
+
+    @staticmethod
+    def _unowned(id: UInt64) -> Self:
+        """A handle that doesn't keep the object, for a script's own `node`. Its copies do."""
+        return Self.from_id(id)
 
     @staticmethod
     def class_name() -> String:

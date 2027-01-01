@@ -81,7 +81,7 @@ names that Godot suggests. A connection that doesn't fit its method logs an erro
 ## Scripts using each other
 
 Every script gets a type for other scripts to use, named after it. It has the methods of the
-script's node and the script's own methods, but not its fields:
+script's node, and the script's own methods and fields:
 
 ```mojo
 from game.nodes import BallNode
@@ -92,13 +92,38 @@ struct Main(Script):
 
     def start(mut self):
         self.ball.serve(1)
+        self.ball.speed += 2
+        self.ball.trail.append(Vector2(3, 4))
 ```
+
+Fields that start with `_`, signals, and fields of types that can't be passed, such as your own structs, stay
+private. A wrong name or type is an error when building. A list comes as a copy and goes back whole, so to change one item, take the list into
+a variable, change it there, and set the field to it.
 
 A script's methods never run inside each other. A call to a script that is still running one, also
 through a signal, waits until that method ends. A call that needs a result can't wait, so it logs an
-error and returns 0, an empty text or an empty handle.
+error and returns 0, an empty text or an empty handle. A field can be read at any time; one that is set while its
+script is running a method changes when that method ends.
 
 Signals and calls between scripts can pass every type listed above, `Variant` and `Callable`.
+
+## Scripts on resources
+
+A script whose `node` is a `Resource`, or a class that inherits it, goes on resources, as with `extends Resource` in GDScript.
+Its fields are saved in the `.tres` file, resources in them included.
+
+```mojo
+struct Stats(Script):
+    var node: Resource
+    var health: Int
+
+struct Hero(Script):            # in another file
+    var node: Node2D
+    var stats: StatsNode        # keeps the resource as long as the script does
+```
+
+There is no `ready`; `__init__` sets the fields. The script of a resource that was loaded on another thread starts when the main thread
+first uses it.
 
 ## Arrays, dictionaries and `Variant`
 
@@ -121,8 +146,8 @@ _ = tween.tween_callback(Callable("on_done"))   # a method of this script
 - A `Variant` holds any value. Numbers, text, objects and lists turn into one by themselves, and
   `value.get[Int]()` turns it back, or gives `None`.
 - A list inside a `Variant` is an ordinary array. Where Godot wants a packed one there, as in the
-  arrays of a mesh, convert it: `Godot.type_convert(corners, 36)`, with the number from
-  [`Variant.Type`](https://docs.godotengine.org/en/stable/classes/class_@globalscope.html#enum-globalscope-variant-type).
+  arrays of a mesh, use its name from GDScript: `arrays[0] = PackedVector3Array(corners)`. Methods that take a packed array take a `List`
+  as it is. Either way, numbers, vectors and colours go in one piece, which is quick for long lists.
 - Godot's global functions are on `Godot`: `Godot.randf_range(1, 2)`, `Godot.push_error("...")`. For
   those Mojo has itself, such as `max` and `sin`, use Mojo's.
 
@@ -167,11 +192,12 @@ Objects are held by ID, not by address. Calling one that has been freed logs an 
 default value, and `is_valid()` tells you beforehand. Reference-counted objects are released when
 the last handle goes away. `free()` on a node takes effect at the end of the frame.
 
-`Vector2` and `Vector3` have Godot's methods, operators and constants: `way.normalized()`, `a.distance_to(b)`,
-`way * delta`, `Vector2.UP`. Their `x`, `y` and `z` are `Float32`. So has `Vector2i`, for cells of a tile map;
-`Vector3i` and `Vector4` have only their parts so far.
+The vectors, `Quaternion`, `Basis`, `Transform2D` and `Transform3D` have Godot's methods, operators and constants:
+`way.normalized()`, `a.distance_to(b)`, `way * delta`, `Vector2.UP`, `transform * point`, `Transform3D().looking_at(goal)`. Their numbers are
+`Float32`, or `Int32` in `Vector2i`, `Vector3i` and `Vector4i`. `Rect2`, `AABB`, `Plane`, `Color` and `Projection` have only their parts so far.
 
-`Basis` gives its axes as `basis.x()`, `basis.y()` and `basis.z()`.
+`Basis` gives its axes as `basis.x()`, `basis.y()` and `basis.z()`. Unlike Godot while you test, these don't
+check what they are given: an axis that isn't of length 1 gives a wrong turn, not an error.
 
 A few names differ from Godot's: methods that clash with Mojo keywords or with a handle's own
 methods end in an underscore (`Tween.is_valid_`), and Godot's `Script` class is `GodotScript`.
@@ -220,6 +246,9 @@ pixi run build
 Then open `example/` in Godot, or `pong/`, a small game written only in Mojo. To use Gojo in another project, copy `example/addons/gojo` into its
 `addons` folder and install Mojo there with `pixi`, at the version in `pixi.toml`. If Mojo is
 somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
+
+Mojo may turn a multiplication and an addition into one operation, which is quicker and rounds once instead of twice. Long
+calculations then drift from what the same code gives in GDScript or C#. **Exact Rounding**, in the same place, turns that off.
 
 ## Breakpoints
 
@@ -280,6 +309,7 @@ Read it, or ask Modular, before you sell or publish a game.
   C++ plugins, which take addresses.
 - The Inspector shows a `Dictionary` or `Variant` field, and a list of those, as empty until the scene
   sets it, also when `__init__` puts something in it.
+- From GDScript, connect a Mojo signal with `object.connect("hit", ...)`; `object.hit.connect(...)` doesn't find it.
 - Call Godot from the main thread only. Nodes with scripts may be made on other threads; the script
   starts when the node enters the scene.
 - Unsafe Mojo code can still crash the game: see [Mistakes](#mistakes). In the editor only a `ToolScript` can do that.

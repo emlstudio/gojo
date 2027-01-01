@@ -1,10 +1,12 @@
 // Script libraries call into the plugin. Outside Godot there is nothing to call.
 #include "gojo_abi.h"
+#include "ok_hsl.h"
 
 void gojo_host_call(int32_t, uint64_t, const void *const *, void *) {}
 void gojo_host_text_free(const char *) {}
 const char *gojo_host_text_copy(const char *, int32_t) { return nullptr; }
 void gojo_host_print(const GojoValue *) {}
+void gojo_host_ok_hsl(float *color, uint8_t to_hsl) { ok_hsl(color, to_hsl != 0); }
 uint64_t gojo_host_new(const GojoValue *) { return 0; }
 void gojo_host_free(uint64_t) {}
 uint8_t gojo_host_is_valid(uint64_t) { return 0; }

@@ -131,6 +131,8 @@ Asked for: "Fix all" (Eric, 2027-01-01), after a list of five gaps. Tried first 
 - [x] Task 17: Godot's maths for `Vector3i`, `Vector4`, `Vector4i`, `Quaternion`, `Basis`, `Transform2D` and `Transform3D`.
 - [x] Task 18: A project setting for rounding as C# and GDScript do, without combining a multiplication and an addition.
 - [x] Task 19: Scripts on resources: freed when nobody uses them, loaded on any thread, kept alive by other scripts.
+- [x] Task 20: Godot's maths for `Rect2`, `Rect2i`, `AABB`, `Plane`, `Color` and `Projection`, color names and HTML codes included.
+- [x] Task 21: A script's signals are properties from GDScript: `ball.hit.connect(...)`.
 - [ ] Eric tries it
 
 ## Not planned

@@ -192,9 +192,18 @@ Objects are held by ID, not by address. Calling one that has been freed logs an 
 default value, and `is_valid()` tells you beforehand. Reference-counted objects are released when
 the last handle goes away. `free()` on a node takes effect at the end of the frame.
 
-The vectors, `Quaternion`, `Basis`, `Transform2D` and `Transform3D` have Godot's methods, operators and constants:
+The vectors, rectangles and boxes, `Plane`, `Color`, `Quaternion`, `Basis`, the transforms and `Projection` have Godot's methods, operators and constants:
 `way.normalized()`, `a.distance_to(b)`, `way * delta`, `Vector2.UP`, `transform * point`, `Transform3D().looking_at(goal)`. Their numbers are
-`Float32`, or `Int32` in `Vector2i`, `Vector3i` and `Vector4i`. `Rect2`, `AABB`, `Plane`, `Color` and `Projection` have only their parts so far.
+`Float32`, or `Int32` in `Vector2i`, `Vector3i` and `Vector4i`.
+```mojo
+var box = self.node.get_rect().grow(4)
+if box.has_point(mouse): ...
+self.node.set_modulate(Color("sky blue").lerp(Color.RED, 0.5))
+var hit = floor.intersects_ray(eye, way)        # an Optional[Vector3]
+```
+
+Properties that Godot works out are methods here, with a `set_` one to change them: `rect.end()` and `rect.set_end(corner)`, and for a color
+`h`, `s`, `v`, `ok_hsl_h` and so on, and `r8` to `a8`.
 
 `Basis` gives its axes as `basis.x()`, `basis.y()` and `basis.z()`. Unlike Godot while you test, these don't
 check what they are given: an axis that isn't of length 1 gives a wrong turn, not an error.
@@ -309,7 +318,6 @@ Read it, or ask Modular, before you sell or publish a game.
   C++ plugins, which take addresses.
 - The Inspector shows a `Dictionary` or `Variant` field, and a list of those, as empty until the scene
   sets it, also when `__init__` puts something in it.
-- From GDScript, connect a Mojo signal with `object.connect("hit", ...)`; `object.hit.connect(...)` doesn't find it.
 - Call Godot from the main thread only. Nodes with scripts may be made on other threads; the script
   starts when the node enters the scene.
 - Unsafe Mojo code can still crash the game: see [Mistakes](#mistakes). In the editor only a `ToolScript` can do that.

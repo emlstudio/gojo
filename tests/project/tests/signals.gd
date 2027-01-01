@@ -18,8 +18,14 @@ func _initialize() -> void:
 	var heard := []
 	speaker.connect("said", func(a, b, c, d, e): heard.append_array([a, b, c, d, e]))
 	speaker.connect("gave", func(who, what): heard.append_array([who, what.get_width()]))
+	var short := []
+	var on_said := func(a, _b, _c, _d, _e): short.append(a)
+	speaker.said.connect(on_said)
+	check(speaker.said is Signal and speaker.said.is_connected(on_said) and speaker.said.get_object() == speaker, "a script's signal is a property, as in GDScript")
 	listener.call("listen", speaker)
 	speaker.call("say")
+	check(short == [true], "and connects as one: %s" % [short])
+	speaker.said.disconnect(on_said)
 	check(heard == [true, 3, 2.5, "é", Vector2(1, 2), speaker, 64], "each type reaches Godot: %s" % [heard])
 	check(listener.get("log") == "True 3 2.5 é 2.0 Speaker 64 over ", "and another script: %s" % listener.get("log"))
 	listener.call("leave", speaker)

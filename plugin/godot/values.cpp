@@ -2,6 +2,8 @@
 
 #include "instance.h"
 
+#include "ok_hsl.h"
+
 #include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/core/object.hpp>
@@ -316,6 +318,8 @@ uint8_t gojo_host_unbox(uint64_t box, const GojoValue *type_name, GojoValue *out
 }
 
 uint64_t gojo_host_box_plain(int32_t type, const void *bytes) { return boxed(copy_in(Variant::Type(type), bytes)); }
+
+void gojo_host_ok_hsl(float *color, uint8_t to_hsl) { ok_hsl(color, to_hsl != 0); }
 
 void gojo_host_unbox_plain(uint64_t box, int32_t type, void *bytes) {
     if (box && in(box).get_type() == type) {

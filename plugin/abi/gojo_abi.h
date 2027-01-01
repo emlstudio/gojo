@@ -75,6 +75,8 @@ GOJO_EXPORT void gojo_host_box_type(uint64_t box, GojoValue *name);
 GOJO_EXPORT uint8_t gojo_host_unbox(uint64_t box, const GojoValue *type, GojoValue *out);
 GOJO_EXPORT uint64_t gojo_host_box_plain(int32_t type, const void *bytes);
 GOJO_EXPORT void gojo_host_unbox_plain(uint64_t box, int32_t type, void *bytes);
+// Changes a color's first three numbers to OK HSL, or back.
+GOJO_EXPORT void gojo_host_ok_hsl(float *color, uint8_t to_hsl);
 GOJO_EXPORT uint64_t gojo_host_box_list(const GojoValue *type, int64_t size, const void *items, int64_t count);
 // A packed array of the given Variant type, in one piece unless it is of text.
 GOJO_EXPORT uint64_t gojo_host_box_packed(int32_t type, int64_t size, const void *items, int64_t count);

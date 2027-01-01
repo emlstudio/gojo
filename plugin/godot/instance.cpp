@@ -41,7 +41,15 @@ static GDExtensionBool set_func(GDExtensionScriptInstanceDataPtr p, GDExtensionC
 }
 
 static GDExtensionBool get_func(GDExtensionScriptInstanceDataPtr p, GDExtensionConstStringNamePtr name, GDExtensionVariantPtr ret) {
-    return self(p)->get(name_at(name), *static_cast<Variant *>(ret));
+    GojoInstance *instance = self(p);
+    if (instance->get(name_at(name), *static_cast<Variant *>(ret))) {
+        return true;
+    }
+    if (!instance->script->_has_script_signal(name_at(name))) {
+        return false;
+    }
+    *static_cast<Variant *>(ret) = Signal(instance->owner, name_at(name));
+    return true;
 }
 
 static const GDExtensionPropertyInfo *get_property_list(GDExtensionScriptInstanceDataPtr p, uint32_t *count) {

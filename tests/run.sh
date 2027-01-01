@@ -60,7 +60,7 @@ project objects
 project together
 project values
 project fields
-play "${PONG:-pong}" pong
+play tests/pong pong
 cp tests/fixtures/spawn/scripts/*.mojo build/projects/spawn/scripts/
 cp tests/fixtures/callbacks/scripts/*.mojo build/projects/callbacks/scripts/
 printf '\n[autoload]\n\nKeeper="*res://scripts/keeper.mojo"\n' >> build/projects/callbacks/project.godot

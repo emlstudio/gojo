@@ -220,7 +220,7 @@ keep their values, hidden ones included, and connections stay. Everything else g
 ## Scripts that run in the editor
 
 Write `ToolScript` instead of `Script`, and the script also runs in the editor, on the nodes of the scene
-that is open. It is what `@tool` is in GDScript. Pong's `court.mojo` draws the line down the middle that way.
+that is open. It is what `@tool` is in GDScript. Pong's [`court.mojo`](tests/pong/scripts/court.mojo) draws the line down the middle that way.
 
 ```mojo
 struct Court(ToolScript):
@@ -244,17 +244,25 @@ to quit.
 
 ## Setup
 
-You need macOS on Apple Silicon, Godot 4.7.2 (standard build), Xcode's command line tools, and
+You need macOS on Apple Silicon, Xcode's command line tools, Godot 4.7.2 (standard build), and
 [pixi](https://pixi.sh).
 
+Make a project in Godot, close Godot, and run this in the project's folder:
+
 ```sh
-git clone --recurse-submodules <this repository> && cd Gojo
-pixi run build
+pixi init . -c https://conda.modular.com/max -c conda-forge
+pixi add "mojo==1.3.0"
+gh release download --repo emlstudio/gojo --pattern gojo.zip
+unzip gojo.zip && rm gojo.zip
 ```
 
-Then open `example/` in Godot, or `pong/`, a small game written only in Mojo. To use Gojo in another project, copy `example/addons/gojo` into its
-`addons` folder and install Mojo there with `pixi`, at the version in `pixi.toml`. If Mojo is
-somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
+Open the project again, and choose **Mojo** as the language when you attach a script. If it isn't there, use **Project > Reload
+Current Project** once. If Mojo is somewhere else, set **Project Settings > Gojo > Toolchain > Mojo Path**.
+
+- Instead of using [`gh`](https://cli.github.com), you can download `gojo.zip` from the
+  [releases](https://github.com/emlstudio/gojo/releases). macOS may then refuse to load it, because Apple hasn't checked it.
+- To update, close Godot, delete `addons/gojo`, and download it again.
+- [`tests/pong`](tests/pong) is a small game written only in Mojo.
 
 Mojo may turn a multiplication and an addition into one operation, which is quicker and rounds once instead of twice. Long
 calculations then drift from what the same code gives in GDScript or C#. **Exact Rounding**, in the same place, turns that off.
@@ -324,11 +332,16 @@ Read it, or ask Modular, before you sell or publish a game.
 
 ## Working on Gojo
 
+```sh
+git clone --recurse-submodules https://github.com/emlstudio/gojo && cd gojo
+pixi run test
+```
+
 | | |
 |---|---|
-| `pixi run build` | builds the plugin and installs it into `example/` and `pong/` |
-| `pixi run pong` | the same, for `pong/` only |
+| `pixi run build` | builds the plugin, and installs it into `example/` and `pong/`, if you have projects there |
 | `pixi run test` | builds, then runs every test, headless |
+| `pixi run release` | runs the tests, then makes `build/gojo.zip` for a release |
 | `pixi run sh tests/export.sh` | exports Pong and runs it cut off from Mojo; run it after changing how Gojo exports or loads scripts. It needs `build/godot_templates/macos.zip`, from Godot's export templates |
 | `pixi run bindings` | regenerates the Godot API from `extension_api.json`, and checks that it compiles |
 | `pixi run std` | updates what autocomplete knows of Mojo's library; run it after updating Mojo |
@@ -341,3 +354,9 @@ Read it, or ask Modular, before you sell or publish a game.
 Times on an Apple Silicon Mac, from saving a script to the new build being ready (median of ten):
 1.26 s. Each build compiles only the parts of the API that the project's scripts use. With the whole
 API it took 1.88 s.
+
+## Licence
+
+Gojo is under the [MIT licence](LICENSE). What it uses of others is in [`plugin/licenses`](plugin/licenses). The Mojo logo, which marks
+Mojo scripts in the editor, is from [Modular's repository](https://github.com/modular/modular), under the
+[Apache License 2.0 with LLVM Exceptions](plugin/licenses/APACHE_LICENSE.txt). Mojo is a trademark of Modular Inc. Gojo isn't made or endorsed by Modular or the Godot project.

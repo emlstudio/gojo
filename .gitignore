@@ -9,9 +9,9 @@ build/
 .sconsign.dblite
 __pycache__/
 .godot/
-example/addons/gojo/
-pong/addons/gojo/
 compile_commands.json
+/example/
+/pong/
 /station/
 /ocean/
 /town/

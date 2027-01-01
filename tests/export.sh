@@ -1,5 +1,5 @@
 #!/bin/sh
-# Exports pong/ and runs the app where it can't reach Mojo or this repository.
+# Exports tests/pong/ and runs the app where it can't reach Mojo or this repository.
 # Slow, so it isn't part of `pixi run test`: run `pixi run sh tests/export.sh` after changing how games
 # are exported. It needs Godot's macos.zip export template in build/godot_templates/.
 set -e
@@ -12,7 +12,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 rm -rf build/export
 mkdir -p "$P/addons" "$P/.godot"
-(cd "${PONG:-pong}" && tar cf - --exclude ./addons --exclude ./.godot .) | tar xf - -C "$P"
+(cd tests/pong && tar cf - --exclude ./addons --exclude ./.godot .) | tar xf - -C "$P"
 cp -R build/addon "$P/addons/gojo"
 echo "res://addons/gojo/gojo.gdextension" > "$P/.godot/extension_list.cfg"
 sed -i '' 's|^config/name=.*|config/name="Gojo export test"|' "$P/project.godot"
@@ -68,7 +68,7 @@ check_app() {
         needs="$(otool -l "$file" | sed -n 's/^ *minos //p' | head -1)"
         [ "${needs%%.*}" -le 13 ] || { echo "FAILED: $file needs macOS $needs"; return 1; }
     done
-    for file in MAX_LICENSE.txt Third-Party-Notices.txt; do
+    for file in GOJO_LICENSE.txt MAX_LICENSE.txt Third-Party-Notices.txt; do
         cmp "plugin/licenses/$file" "$app/Contents/Resources/licenses/$file" || { echo "FAILED: $file is missing"; return 1; }
     done
     # `POINTS_TO_WIN` is only in the source, `on_scored` is also in the description.

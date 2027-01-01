@@ -48,7 +48,8 @@ installed = [
     env.Install(addon + "/mojo/godot/generated", Glob("godot/generated/*.mojo")),
 ]
 Default(core_tests, describe, tool, library, release, installed)
-for project in ["example", "pong"]:
+# Your own projects to try Gojo in, if you have them: git ignores these folders.
+for project in filter(os.path.isdir, ["example", "pong"]):
     folder = project + "/addons/gojo"
     env.Alias(project, [env.Install(folder, ["plugin/gojo.gdextension", "plugin/mojo.svg"]),
                         env.Install(folder + "/bin", [library, release, describe]),

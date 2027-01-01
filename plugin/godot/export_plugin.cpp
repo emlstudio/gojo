@@ -129,7 +129,7 @@ void GojoExportPlugin::_export_begin(const PackedStringArray &features, bool, co
     for (const String &file : DirAccess::get_files_at(folder)) {
         add_shared_object(folder.path_join(file), {}, "");
     }
-    for (const char *file : { "MAX_LICENSE.txt", "Third-Party-Notices.txt" }) {
+    for (const char *file : { "GOJO_LICENSE.txt", "MAX_LICENSE.txt", "Third-Party-Notices.txt" }) {
         add_shared_object(String(ADDON) + "licenses/" + file, {}, "Contents/Resources/licenses");
     }
     add_file("res://.gojo/game.json", FileAccess::get_file_as_bytes(ScriptHost::current_file().get_basename() + ".json"), false);
